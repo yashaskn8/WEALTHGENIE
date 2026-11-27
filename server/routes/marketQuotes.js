@@ -62,20 +62,23 @@ export function createMarketQuotesRouter({
 
   router.get(
     '/quotes',
+    limiter,
     createUpstoxPublicDataGate({
       env,
       requiresUpstox: true,
+      allowSqlQuoteEntitlements: true,
       marketDataTestFixtureRightsCapability,
     }),
-    limiter,
     validateQuery(marketQuoteQuerySchema),
     asyncHandler(async (req, res) => {
       try {
+        res.set('Cache-Control', 'private, no-store, max-age=0');
         const canonicalProductIds = req.query.ids.split(',');
         resolveUpstoxQuoteIdentities(canonicalProductIds);
         return res.json(await fetchQuotes(canonicalProductIds, {
           env,
           marketDataTestFixtureRightsCapability,
+          useSqlQuoteEntitlements: true,
         }));
       } catch (error) {
         if (error?.code === 'UNSUPPORTED_MARKET_INSTRUMENT') {
