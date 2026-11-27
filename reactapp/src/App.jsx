@@ -29,7 +29,8 @@ const GenieProofEntry = lazy(() => import('./components/GenieProofEntry'));
 const HouseholdRunway = lazy(() => import('./components/HouseholdRunway'));
 const GenieDecisionWorkspace = lazy(() => import('./components/GenieDecisionWorkspace'));
 const CashCheck = lazy(() => import('./components/CashCheck'));
-const COVERAGE_UI_ENABLED = !import.meta.env.PROD || import.meta.env.VITE_COVERAGE_ENABLED === 'true';
+const COVERAGE_UI_ENABLED = import.meta.env.VITE_COVERAGE_ENABLED === 'true'
+  || (!import.meta.env.PROD && import.meta.env.VITE_COVERAGE_ENABLED !== 'false');
 const AllocationPlanner = lazy(() => import('./components/AllocationPlanner'));
 const ProfileEditor = lazy(() => import('./ProfileEditor'));
 const HelpTourScreen = lazy(() => import('./HelpTourScreen'));
