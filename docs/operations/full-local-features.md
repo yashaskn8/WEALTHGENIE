@@ -70,6 +70,31 @@ If the exact scheduled market sources and retention scope are approved, the root
 may explicitly set `MARKET_DATA_REFRESH_ENABLED=true` to schedule the existing jobs.
 The scheduler does not register provider permissions or enable equity-history storage by itself.
 
+## Licensed market-data configuration (no agreement upload)
+
+The full profile now forwards operator-selected provider mode, distribution confirmation,
+historical storage, benchmark storage, retention limits and ingestion allowlists from the
+private root environment. Previously the launcher forced the default provider and
+distribution flag irrespective of local settings. If the licensed provider is Upstox,
+the operator may select UPSTOX_ONLY and UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED=true.
+The token stays server-side. This selects the adapter; it is not a source grant.
+
+Only enable MARKET_EQUITY_HISTORY_STORE_ENABLED and MARKET_BENCHMARK_QUOTE_STORE_ENABLED
+when the grant covers those operations. Supply the approved retention period as
+MARKET_EQUITY_HISTORY_RETENTION_DAYS (1–365) and
+MARKET_BENCHMARK_QUOTE_RETENTION_SECONDS (1–86400), respectively.
+MARKET_EQUITY_HISTORY_TARGETS is an optional bounded allowlist described in
+[qualified-market-history.md](qualified-market-history.md).
+
+Run the read-only `npm run market:doctor --prefix server` with the same server
+environment to see exact source-rights blockers. The current market-data
+runtime reads the static source register, whereas the financial product SQL
+pipeline reads registered signed grants. Registering a SQL entitlement alone
+does not upgrade the separate static market-data register. A verified runtime
+source-rights integration is still required; do not fabricate a grant or mark
+unknown source records approved. See [document-free provider entitlements](document-free-provider-entitlements.md).
+The confidential agreement never needs to be included in this workflow.
+
 ## Process layout and verification
 
 - API: 127.0.0.1:5001 by default; frontend: localhost:5174 by default.
@@ -89,7 +114,7 @@ inspect the named logs and stop any processes it started before retrying.
 
 ## Deliberately not activated
 
-Public provider redistribution, unqualified product data, production
+Unqualified public provider redistribution, unqualified product data, production
 GenieProof signing, real financial transactions, removed MCP SSE transport,
 live agent self-evolution, and automatic promotion remain outside this local
 profile. Your actual provider grant must be registered for the exact licensed
