@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import mongoSanitize from 'express-mongo-sanitize';
 import logger, { formatHttpAccessLog, morganStream } from './utils/logger.js';
 import { getRuntimeConfig } from './config/runtime.js';
+import { normalizeBuildSha } from '../shared/buildIdentity.js';
 import { errorHandler, sendError } from './middleware/errorHandler.js';
 import { enforceJsonContentType } from './middleware/contentType.js';
 import { correlationIdMiddleware } from './middleware/correlation.js';
@@ -82,7 +83,9 @@ export function buildHealthEngineMetadata(now = new Date()) {
   };
 }
 
-function detailedHealth(_req, res) {
+function detailedHealth(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.app.locals.buildSha) res.setHeader('X-WealthGenie-Build', req.app.locals.buildSha);
   const memory = process.memoryUsage();
   res.json({
     status: 'ok',
@@ -115,6 +118,7 @@ export function createApp({ env = process.env, runtimeState = null, mcpRuntime =
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.locals.runtimeConfig = config;
+  app.locals.buildSha = normalizeBuildSha(env.APP_BUILD_SHA);
   app.locals.runtimeState = lifecycle;
   app.locals.mcpRuntime = mcpLifecycle;
   app.locals.mcpCapacity = mcpCapacity;
