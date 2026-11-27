@@ -586,7 +586,12 @@ $commonEnv = @{
   DEMO_PROFILE_COMPLETION_FILE = $profileFixturePath
   DEMO_TAX_CONTEXT_FILE = $taxFixturePath
   DEMO_COMPLETION_IDEMPOTENCY_KEY = 'wealthgenie-local-demo-profile-v1'
+  MARKET_DATA_MODE = 'LEGACY'
   MARKET_DATA_PRIMARY_PROVIDER = 'NSE'
+  MARKET_EQUITY_HISTORY_STORE_ENABLED = 'false'
+  MARKET_EQUITY_HISTORY_RETENTION_DAYS = '0'
+  MARKET_BENCHMARK_QUOTE_STORE_ENABLED = 'false'
+  MARKET_BENCHMARK_QUOTE_RETENTION_SECONDS = '0'
   MARKET_DATA_REFRESH_ENABLED = 'false'
   COVERAGE_ALERT_WORKER_ENABLED = 'false'
   AGENT_USE_MODEL_PLANNER = 'false'
@@ -653,6 +658,49 @@ if ($EnableFullFeatures) {
   $refreshOptIn = Get-DotEnvValue $rootEnvPath 'MARKET_DATA_REFRESH_ENABLED'
   if ($refreshOptIn -and $refreshOptIn -cnotin @('true', 'false')) { throw 'MARKET_DATA_REFRESH_ENABLED must be true or false.' }
   if ($refreshOptIn -ceq 'true') { $commonEnv.MARKET_DATA_REFRESH_ENABLED = 'true' }
+  # Forward explicit operator configuration, not the confidential agreement.
+  # Exact endpoint rights are still enforced by the market-data services.
+  foreach ($name in @('UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED', 'MARKET_EQUITY_HISTORY_STORE_ENABLED', 'MARKET_BENCHMARK_QUOTE_STORE_ENABLED')) {
+    $value = Get-DotEnvValue $rootEnvPath $name
+    if ($value -and $value -cnotin @('true', 'false')) { throw "$name must be true or false." }
+    if ($value -ceq 'true') { $commonEnv[$name] = 'true' }
+  }
+  $mode = Get-DotEnvValue $rootEnvPath 'MARKET_DATA_MODE'
+  if ($mode) {
+    if ($mode -cnotin @('LEGACY', 'UPSTOX_ONLY')) { throw 'MARKET_DATA_MODE must be LEGACY or UPSTOX_ONLY.' }
+    $commonEnv.MARKET_DATA_MODE = $mode
+  }
+  $primary = Get-DotEnvValue $rootEnvPath 'MARKET_DATA_PRIMARY_PROVIDER'
+  if ($primary) {
+    if ($primary -cnotin @('NSE', 'UPSTOX')) { throw 'MARKET_DATA_PRIMARY_PROVIDER must be NSE or UPSTOX.' }
+    $commonEnv.MARKET_DATA_PRIMARY_PROVIDER = $primary
+  }
+  if ($commonEnv.MARKET_DATA_MODE -eq 'UPSTOX_ONLY') { $commonEnv.MARKET_DATA_PRIMARY_PROVIDER = 'UPSTOX' }
+  if ($commonEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED -eq 'true' -or $commonEnv.MARKET_DATA_PRIMARY_PROVIDER -eq 'UPSTOX' -or
+      $commonEnv.MARKET_EQUITY_HISTORY_STORE_ENABLED -eq 'true') {
+    if (-not $upstoxAnalyticsToken -and -not $upstoxFallbackToken) { throw 'Selected Upstox market configuration requires a server-only Upstox token.' }
+  }
+  foreach ($setting in @(
+    @{flag='MARKET_EQUITY_HISTORY_STORE_ENABLED'; limit='MARKET_EQUITY_HISTORY_RETENTION_DAYS'; max=365},
+    @{flag='MARKET_BENCHMARK_QUOTE_STORE_ENABLED'; limit='MARKET_BENCHMARK_QUOTE_RETENTION_SECONDS'; max=86400}
+  )) {
+    if ($commonEnv[$setting.flag] -eq 'true') {
+      if ($commonEnv.MARKET_DATA_PRIMARY_PROVIDER -eq 'UPSTOX' -and $commonEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED -ne 'true') {
+        throw 'Upstox durable market storage requires explicit distribution confirmation as well as the existing source-rights checks.'
+      }
+      $raw = Get-DotEnvValue $rootEnvPath $setting.limit
+      $retention = 0
+      if (-not [int]::TryParse($raw, [ref]$retention) -or $retention -lt 1 -or $retention -gt $setting.max) {
+        throw "$($setting.limit) must be an explicitly approved positive integer within the supported retention bound."
+      }
+      $commonEnv[$setting.limit] = [string]$retention
+    }
+  }
+  if ($commonEnv.MARKET_EQUITY_HISTORY_STORE_ENABLED -eq 'true') {
+    if ($commonEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED -ne 'true') { throw 'Equity history requires explicit Upstox distribution confirmation.' }
+    $targets = Get-DotEnvValue $rootEnvPath 'MARKET_EQUITY_HISTORY_TARGETS'
+    if ($targets) { $commonEnv.MARKET_EQUITY_HISTORY_TARGETS = $targets }
+  }
   $commonEnv.AGENT_WORKER_MODE = 'external'
   $commonEnv.AGENT_WORKER_ENABLED = 'false'
   $commonEnv.AGENT_WORKER_HEALTH_PORT = [string]$workerPort
@@ -682,6 +730,10 @@ if ($EnableFullFeatures) {
   $workerEnv.Remove('UPSTOX_ANALYTICS_TOKEN')
   $workerEnv.Remove('UPSTOX_ACCESS_TOKEN')
   $workerEnv.MARKET_DATA_REFRESH_ENABLED = 'false'
+  $workerEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED = 'false'
+  $workerEnv.MARKET_EQUITY_HISTORY_STORE_ENABLED = 'false'
+  $workerEnv.MARKET_BENCHMARK_QUOTE_STORE_ENABLED = 'false'
+  $workerEnv.Remove('MARKET_EQUITY_HISTORY_TARGETS')
   $workerEnv.COVERAGE_ALERT_WORKER_ENABLED = 'false'
   # Existing startup/index/authorization checks remain the authority. No migration
   # or source entitlement is fabricated by this profile.
@@ -870,4 +922,6 @@ Write-Host 'The launcher itself performed no registration, database migration, i
 if ($EnableFullFeatures) {
   Write-Host 'Cash reconfirmation alerts and live model planning are configured; provider calls and actual outcomes remain unverified.'
   Write-Host ('Scheduled market refresh configured: ' + $commonEnv.MARKET_DATA_REFRESH_ENABLED + '. Source-rights checks still apply.')
+  Write-Host ('Selected market mode: ' + $commonEnv.MARKET_DATA_MODE + '; distribution confirmation: ' + $commonEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED + '; historical storage: ' + $commonEnv.MARKET_EQUITY_HISTORY_STORE_ENABLED + '; benchmark storage: ' + $commonEnv.MARKET_BENCHMARK_QUOTE_STORE_ENABLED + '.')
+  Write-Host 'These settings do not establish endpoint rights or successful provider access.'
 }
