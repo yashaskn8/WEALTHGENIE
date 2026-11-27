@@ -138,7 +138,6 @@ export function getRuntimeConfig(env = process.env) {
       devTokenConfigured: Boolean(env.AGENT_A2A_DEV_TOKEN),
       clientTokenConfigured: Boolean(env.AGENT_A2A_CLIENT_TOKEN?.trim()),
       cardSigningEnabled: booleanValue(env.AGENT_A2A_CARD_SIGNING_ENABLED, false),
-      cardSigningPrivateKeyConfigured: Boolean(env.AGENT_A2A_CARD_SIGNING_PRIVATE_KEY),
       cardSigningPublicJwkConfigured: Boolean(env.AGENT_A2A_CARD_SIGNING_PUBLIC_JWK?.trim()),
       budgets: Object.freeze({
         maxResearchRounds: positiveInteger(env.RESEARCH_MAX_ROUNDS, 3, { min: 0, max: 3 }),
@@ -297,7 +296,7 @@ export function assertValidRuntimeConfig(config) {
     if (config.isProduction && config.agentIdentityProvider !== 'oidc') throw new Error('Production ResearchMesh requires OIDC; unimplemented bearer/SPIFFE verification is not accepted');
     if (!config.isProduction && config.agentIdentityProvider === 'development' && !research.devTokenConfigured) throw new Error('AGENT_A2A_DEV_TOKEN is required for development A2A ResearchMesh');
     if (config.isProduction && !research.cardSigningEnabled) throw new Error('Production ResearchMesh requires signed Agent Cards');
-    if (config.isProduction && research.cardSigningEnabled && !research.cardSigningPrivateKeyConfigured) throw new Error('Production signed Agent Cards require AGENT_A2A_CARD_SIGNING_PRIVATE_KEY');
+    // Only the separate ResearchAgent server needs the card private key.
     if (config.isProduction && (!research.clientTokenConfigured || !research.cardSigningPublicJwkConfigured)) throw new Error('Production ResearchMesh requires a dedicated client token and pinned Agent Card public JWK');
   }
   if (research.liveSearchEnabled && (research.searchProvider !== 'configured' || !research.searchProviderUrl)) {
