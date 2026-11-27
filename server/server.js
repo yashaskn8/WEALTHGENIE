@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { closeFinancialPostgresPool, getFinancialPostgresPool } from './postgres/connection.js';
 import { verifyFinancialPrivateIndexes } from './services/financialPrivateIndexReadiness.js';
+import { verifySovereignReceiptReadiness } from './services/sovereignTaskReceiptStore.js';
 import { verifyRunwayOperationalReadiness } from './services/runwayOperationalReadiness.js';
 import { createApp } from './app.js';
 import connectDB from './config/db.js';
@@ -169,6 +170,10 @@ export async function startServer({ env = process.env } = {}) {
     await warmAdvisoryPersistence();
     await verifyMarketDataPersistenceIndexes({ force: true });
     await verifyEnabledCoveragePersistence(env);
+    await verifySovereignReceiptReadiness(env);
+    if (env.GENIEPROOF_ENABLED === 'true' && !genieProofRuntime.enabled) {
+      throw new Error('Requested GenieProof is unavailable: ' + genieProofRuntime.reasonCode);
+    }
     if (genieProofRuntime.enabled) await verifyGenieProofPersistenceIndexes({ force: true });
     if (config.agenticPlanReviewEnabled) {
       await verifyPlanReviewPersistenceIndexes();
