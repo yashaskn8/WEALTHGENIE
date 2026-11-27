@@ -183,3 +183,20 @@ test('licensed market settings are explicit operator inputs and API-only', () =>
   const frontendEnv = script.slice(script.indexOf('$frontendEnv = @{'), script.indexOf('if ($sourceSha) { $frontendEnv'));
   assert.doesNotMatch(frontendEnv, /UPSTOX_|MARKET_EQUITY_HISTORY_|MARKET_BENCHMARK_QUOTE_/);
 });
+
+test('full profile connects same-origin frontend, configurable auxiliary ports and verified ResearchMesh', () => {
+  assert.match(script, /VITE_API_URL = '\/api'/);
+  assert.match(script, /VITE_DEV_API_TARGET = "http:\/\/127\.0\.0\.1:\$backendPort"/);
+  assert.match(script, /VITE_GENIEVOICE_RECEIPTS_ENABLED = \$commonEnv\.GENIEVOICE_RECEIPTS_ENABLED/);
+  assert.match(script, /\[int\]\$WorkerPort = 5050/);
+  assert.match(script, /\[int\]\$ResearchPort = 5088/);
+  assert.match(script, /Full feature service ports must all be distinct/);
+  const research = script.indexOf("Start-FullFeatureService 'research'");
+  const verify = script.indexOf("'scripts/verifyResearchMeshConnection.js'");
+  const worker = script.indexOf("Start-FullFeatureService 'worker'");
+  assert.ok(research >= 0 && verify > research && worker > verify);
+  assert.match(script, /ResearchMesh signed Agent Card verification failed/);
+  assert.match(script, /Get-DotEnvValue \$rootEnvPath 'LLM_PRIMARY_PROVIDER'/);
+  assert.match(script, /Full feature mode requires a usable \$selectedKeyName/);
+  assert.match(script, /\$commonEnv\.LLM_PRIMARY_PROVIDER = \$configuredModelProvider/);
+});
