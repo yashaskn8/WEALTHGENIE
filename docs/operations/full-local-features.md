@@ -131,6 +131,29 @@ Historical and stored market-data entitlement integration, full product evidence
 production GenieProof qualification, remote MCP identity and complete E2E tests
 remain separate release gates.
 
+## Automatic integration regression gate
+
+The existing CI workflow now explicitly runs the health, launcher, production
+flag packaging, SQL quote-entitlement and voice-receipt test suites before
+the broader regression suite. Frontend lint, tests and production build remain
+part of the same CI workflow. It uses disposable test services, not private
+provider credentials, and cannot approve or manufacture production evidence.
+
+The API's readiness endpoint now checks current PostgreSQL connectivity when
+enabled, private finance indexes, and GenieVoice receipt storage. Concurrent
+requests share an in-flight check; no successful result is cached after it
+settles. Failures yield HTTP 503 with bounded, non-secret reason strings.
+An idle PostgreSQL client disconnection is handled without an uncaught pool
+error. Later readiness checks can recover without a manual feature toggle.
+The startup script also checks the actual same-origin frontend API proxy and,
+for a clean checkout, the build SHA returned by Express. Cash Check flags are
+paired; an explicit frontend disable is honored in development too.
+
+These checks do not restart unknown processes, auto-apply database migrations,
+rotate secrets, grant provider rights, or enable production features that have
+not been qualified. A failing check requires investigation; a passing source
+contract is not a substitute for authenticated end-to-end testing.
+
 ## Process layout and verification
 
 - API: 127.0.0.1:5001 by default; frontend: localhost:5174 by default.
