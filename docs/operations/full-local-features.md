@@ -61,6 +61,15 @@ against the configured database to measure coverage; 250 categories do not imply
 750 verified products. Source rights, product identity, current observations,
 profile eligibility and advice authorization remain independently enforced.
 
+## Additional activation
+
+Full mode explicitly requests Cash Check reconfirmation alerts, the Plan Health scheduler,
+and the existing live NVIDIA-backed Plan Review model planner. Live model calls require a usable
+credential and the existing budget/grounding gates; this configuration does not guarantee success.
+If the exact scheduled market sources and retention scope are approved, the root environment
+may explicitly set `MARKET_DATA_REFRESH_ENABLED=true` to schedule the existing jobs.
+The scheduler does not register provider permissions or enable equity-history storage by itself.
+
 ## Process layout and verification
 
 - API: 127.0.0.1:5001 by default; frontend: localhost:5174 by default.
