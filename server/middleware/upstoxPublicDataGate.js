@@ -1,7 +1,7 @@
 import { sendError } from './errorHandler.js';
 import { isUpstoxPublicDistributionAllowed } from '../services/marketData/upstoxDistributionPolicy.js';
 import { isMarketDataProductionUseAllowed } from '../services/marketData/marketDataRights.js';
-import { UPSTOX_QUOTE_URL } from '../services/marketData/UpstoxMarketDataProvider.js';
+import { UPSTOX_QUOTE_RIGHTS_URL } from '../services/marketData/marketDataSourceUrls.js';
 import { isUpstoxOnlyMarketDataMode } from '../services/marketDataService.js';
 
 /**
@@ -32,7 +32,7 @@ export function createUpstoxPublicDataGate({
     }
     if (usesUpstox && !isMarketDataProductionUseAllowed(
       'UPSTOX',
-      UPSTOX_QUOTE_URL,
+      UPSTOX_QUOTE_RIGHTS_URL,
       env,
       marketDataTestFixtureRightsCapability,
     )) {
