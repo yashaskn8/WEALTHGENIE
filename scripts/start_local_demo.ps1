@@ -4,6 +4,7 @@ param(
   [switch]$RequireMlService,
   [switch]$RequireBrowser,
   [switch]$EnablePlanReview,
+  [switch]$DisableGenieVoice,
   [switch]$EnablePrivateUpstoxQuotes,
   [switch]$UseDurableMongoStorage,
   [string]$RedisServerPath,
@@ -496,6 +497,10 @@ $commonEnv = @{
   AGENTIC_PLAN_REVIEW_ENABLED = $(if ($EnablePlanReview) { 'true' } else { 'false' })
   AGENT_WORKER_ENABLED = $(if ($EnablePlanReview) { 'true' } else { 'false' })
   AGENT_WORKER_MODE = 'embedded'
+  # Local loopback preview only; browser microphone still requires explicit consent.
+  GENIEVOICE_TASKS_ENABLED = $(if ($DisableGenieVoice) { 'false' } else { 'true' })
+  # Persistent receipts have independent storage and release requirements.
+  GENIEVOICE_RECEIPTS_ENABLED = 'false'
   MCP_ENABLED = 'false'
   MCP_REMOTE_ENABLED = 'false'
   MCP_LEGACY_SSE_ENABLED = 'false'
@@ -538,7 +543,8 @@ if (Test-ListeningPort $backendPort) {
   $backendOwners = @(Get-NetTCPConnection -State Listen -LocalPort $backendPort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
   $backendMatches = ($priorProcessState.repository -eq $repoRoot) -and ($priorProcessState.branch -eq 'main') `
     -and ($priorProcessState.head -eq $head) -and ($priorProcessState.checkoutFingerprint -eq $checkoutFingerprint) `
-    -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and $priorProcessState.backendPid `
+    -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and `
+    ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and $priorProcessState.backendPid `
     -and ($backendOwners -contains [int]$priorProcessState.backendPid) `
     -and (Test-ProcessExecutable ([int]$priorProcessState.backendPid) $nodeExe)
   if (-not $backendMatches) {
@@ -573,6 +579,7 @@ if (($RequireRedis -or $redisAvailable) -and (($verification.redis.required -ne 
 $frontendEnv = @{
   VITE_API_URL = "http://127.0.0.1:$backendPort/api"
   VITE_DEV_API_TARGET = "http://127.0.0.1:$backendPort"
+  VITE_GENIEVOICE_TASKS_ENABLED = $commonEnv.GENIEVOICE_TASKS_ENABLED
   HOST = '127.0.0.1'
   PORT = [string]$frontendPort
 }
@@ -593,7 +600,8 @@ if (-not (Test-ListeningPort $frontendPort)) {
   $frontendOwners = @(Get-NetTCPConnection -State Listen -LocalPort $frontendPort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
   $frontendMatches = ($priorProcessState.repository -eq $repoRoot) -and ($priorProcessState.branch -eq 'main') `
     -and ($priorProcessState.head -eq $head) -and ($priorProcessState.checkoutFingerprint -eq $checkoutFingerprint) `
-    -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and $priorProcessState.frontendPid `
+    -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and `
+    ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and $priorProcessState.frontendPid `
     -and ($frontendOwners -contains [int]$priorProcessState.frontendPid) `
     -and (Test-ProcessExecutable ([int]$priorProcessState.frontendPid) $nodeExe)
   if (-not $frontendMatches) {
@@ -618,6 +626,7 @@ $processState = [pscustomobject]@{
   backendPort = $backendPort
   frontendPort = $frontendPort
   privateUpstoxEnabled = [bool]$EnablePrivateUpstoxQuotes
+  genieVoiceEnabled = (-not [bool]$DisableGenieVoice)
   browserSmokeRequired = [bool]$RequireBrowser
   browserVerified = $false
   sourceShaPublished = [bool]$sourceSha
@@ -651,6 +660,9 @@ if ($EnablePrivateUpstoxQuotes) {
 } else {
   Write-Host 'Private Upstox demo: disabled. Pass -EnablePrivateUpstoxQuotes with a project-root token to enable it.'
 }
+Write-Host 'GenieVoice: local preview configuration selected by the launcher; microphone and voice behavior have not been verified.'
+if ($DisableGenieVoice) { Write-Host 'GenieVoice local preview disabled by operator.' }
+else { Write-Host 'GenieVoice local preview enabled; use -DisableGenieVoice to opt out. Persistent receipts remain disabled.' }
 Write-Host 'Credentials source: project-root .env only; server/.env was not loaded. Credential values were not printed.'
 if ($serverPassword -and $serverPassword -cne $demoPassword) {
   Write-Host 'Environment note: root/server demo passwords differ; the verified root .env value was selected without changing either file.'
