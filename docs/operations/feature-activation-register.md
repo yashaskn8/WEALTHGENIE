@@ -74,3 +74,26 @@ This is a **source-and-CI evidence snapshot**, not a declaration that all featur
 
 **Known-good test slices do not override a failing security gate.** No production feature flag should be flipped solely to satisfy a checklist, and source/licensing or regulator approval cannot be substituted by synthetic tests.
 
+## 2026-11-28 local activation wiring update
+
+This source-only update supersedes the older local configuration descriptions,
+not the production release gates. The [full local launcher](full-local-features.md)
+now requests GenieVoice and receipts, Runway, Cash Check and reconfirmation alerts,
+Plan Review with model planning and streaming, Plan Health, financial SQL and
+private architecture, local MCP, GenieProof/ProofBreak, GenieDecision monitoring,
+A2A/ResearchMesh and live search, and WebAuthn. The standalone worker and research
+service are separately started and checked; local API binding is loopback-only.
+No actual runtime or deployment verification is implied.
+
+Remaining independent opt-ins: personalized Top 3 advice (separate authorization),
+scheduled market refresh (operator-approved sources), public market distribution,
+durable equity-history storage and source entitlement registration. Production
+GenieProof, production remote MCP, regulated advice, and production deployment
+qualification remain gated. Legacy SSE and automatic runtime agent promotion are
+not supported activation targets. The local private Upstox path is conditional on
+an existing server credential.
+
+The previously recorded Python findings named dnspython 2.8.0, litellm 1.102.0 and
+pymongo 4.18.2. Current requirements.txt pins 2.9.0, 1.102.2 and 4.19.0
+respectively; current clean dependency audit/CI status has not been independently
+verified by this update.
