@@ -604,6 +604,7 @@ $commonEnv = @{
   RUNWAY_ENABLED = 'false'
   FINANCIAL_POSTGRES_ENABLED = 'false'
   FINANCIAL_ARCHITECTURE_ENABLED = 'false'
+  FINANCIAL_PERSONALIZED_ADVICE_ENABLED = 'false'
   MCP_ENABLED = 'false'
   MCP_REMOTE_ENABLED = 'false'
   MCP_LEGACY_SSE_ENABLED = 'false'
@@ -634,6 +635,12 @@ if ($EnableFullFeatures) {
       'AGENT_WEBAUTHN_APPROVAL_ENABLED', 'AGENT_AP2_RESEARCH_ENABLED')) {
     $commonEnv[$name] = 'true'
   }
+  # This is a separate operator authorization, not a market-data licence.
+  $adviceOptIn = Get-DotEnvValue $rootEnvPath 'FINANCIAL_PERSONALIZED_ADVICE_ENABLED'
+  if ($adviceOptIn -and $adviceOptIn -cnotin @('true', 'false')) {
+    throw 'FINANCIAL_PERSONALIZED_ADVICE_ENABLED must be true or false.'
+  }
+  if ($adviceOptIn -ceq 'true') { $commonEnv.FINANCIAL_PERSONALIZED_ADVICE_ENABLED = 'true' }
   $commonEnv.AGENT_WORKER_MODE = 'external'
   $commonEnv.AGENT_WORKER_ENABLED = 'false'
   $commonEnv.AGENT_WORKER_HEALTH_PORT = [string]$workerPort
@@ -828,6 +835,11 @@ else { Write-Host 'GenieVoice local preview enabled; use -DisableGenieVoice to o
 if ($EnableFullFeatures) {
   Write-Host 'Full local workspace profile selected, including ResearchMesh and the external monitoring worker. Provider data, receipts and end-to-end behavior still require independent verification.'
   Write-Host "For WebAuthn passkeys, open http://localhost:$frontendPort (the configured relying-party origin)."
+  if ($commonEnv.FINANCIAL_PERSONALIZED_ADVICE_ENABLED -eq 'true') {
+    Write-Host 'Top 3 product comparison: operator-authorized configuration selected; actual product coverage is not verified.'
+  } else {
+    Write-Host 'Top 3 product comparison: catalog enabled; personalized advice remains separately gated by FINANCIAL_PERSONALIZED_ADVICE_ENABLED.'
+  }
 }
 else { Write-Host 'Persistent voice receipts and extended financial workspaces remain opt-in with -EnableFullFeatures.' }
 Write-Host 'Credentials source: project-root .env only; server/.env was not loaded. Credential values were not printed.'
