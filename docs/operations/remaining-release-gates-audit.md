@@ -43,7 +43,10 @@ explicit distribution confirmation, a configured server credential and a current
 SQL grant with its matching immutable receipt. It rechecks grants before fetching and before
 publication, bypasses the provider cache and returns no-store responses. It is not yet used by
 market-context aggregation, history, scheduled ingestion, stored quotes or recommendations.
-The diagnostic still reports the static registry independently for those paths. The new code
+The diagnostic still reports the static registry independently for those paths.
+The authenticated investment technical-evidence UI now offers a manual `Refresh licensed live quotes`
+action for NIFTY 50 and India VIX. The UI does not automatically call the provider or replace retained
+history with live quotes. It clears prior values before a refresh and on a failed response. The new code
 requires full integration and real-provider tests before deployment.
 
 ## Top 3 coverage
