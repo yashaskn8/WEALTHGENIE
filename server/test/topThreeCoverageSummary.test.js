@@ -19,6 +19,7 @@ test('two qualified candidates satisfy the minimum while Top 3 remains a maximum
   assert.equal(summary.remainingMinimumSlots, 3);
   assert.equal(summary.remainingTopThreeSlots, 6);
   assert.deepEqual(summary.missingOrUnderfilledFamilies.map(item => item.familyId), ['empty', 'one']);
+  assert.deepEqual(summary.familiesMissingTopThree.map(item => [item.familyId, item.topThreeSlotsOpen]), [['empty', 3], ['one', 2], ['two', 1]]);
   assert.equal(summary.qualifiedForAnySpecificInvestor, 'NOT_ASSESSED');
 });
 
@@ -43,6 +44,7 @@ test('an empty 250-family product catalog reports 500 minimum slots without fict
   assert.equal(summary.remainingMinimumSlots, 500);
   assert.equal(summary.remainingTopThreeSlots, 750);
   assert.equal(summary.missingOrUnderfilledFamilies.length, 250);
+  assert.equal(summary.familiesMissingTopThree.length, 250);
 });
 
 test('all 250 catalog families must match their actual database family IDs', () => {
