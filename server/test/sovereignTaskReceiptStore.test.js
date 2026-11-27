@@ -1,7 +1,7 @@
 import {describe,it} from 'node:test';
 import assert from 'node:assert/strict';
 import { recordSovereignTaskPreview,getSovereignTaskReceipt,sovereignReceiptId,
-  hasSovereignReceiptTtlIndex }
+  hasSovereignReceiptTtlIndex,verifySovereignReceiptReadiness }
   from '../services/sovereignTaskReceiptStore.js';
 const userId='60d5ecb8b3b3a72d9c8e4a11';
 const otherId='60d5ecb8b3b3a72d9c8e4a12';
@@ -345,4 +345,12 @@ describe('Sovereign opt-in durable preview receipts',()=>{
     await assert.rejects(read,{code:'SOVEREIGN_RECEIPT_STORE_UNAVAILABLE'});
   });
 
+});
+
+it('receipt startup rejects disabled tasks and missing or reused keys before database access',async()=>{
+  await verifySovereignReceiptReadiness({});
+  await assert.rejects(()=>verifySovereignReceiptReadiness({GENIEVOICE_RECEIPTS_ENABLED:'true'}),/require enabled voice tasks/);
+  const env={GENIEVOICE_RECEIPTS_ENABLED:'true',GENIEVOICE_TASKS_ENABLED:'true'};
+  await assert.rejects(()=>verifySovereignReceiptReadiness(env),/independent server hash key/);
+  await assert.rejects(()=>verifySovereignReceiptReadiness({...env,GENIEVOICE_RECEIPT_HASH_KEY:secret,JWT_SECRET:secret}),/independent server hash key/);
 });
