@@ -659,6 +659,21 @@ if ($EnableFullFeatures) {
   $commonEnv.PLAN_HEALTH_SCHEDULER_ENABLED = 'true'
   $commonEnv.AGENT_USE_MODEL_PLANNER = 'true'
   $commonEnv.LLM_DEFAULT_PROVIDER = 'api'
+  $configuredModelProvider = Get-DotEnvValue $rootEnvPath 'LLM_PRIMARY_PROVIDER'
+  if ($configuredModelProvider) {
+    $configuredModelProvider = $configuredModelProvider.ToUpperInvariant()
+    if ($configuredModelProvider -notin @('NVIDIA_NIM', 'GROQ', 'GEMINI')) { throw 'Full feature mode requires a supported live model provider.' }
+    $commonEnv.LLM_PRIMARY_PROVIDER = $configuredModelProvider
+  }
+  foreach ($name in @('GROQ_API_KEY', 'GROQ_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL')) {
+    $value = Get-DotEnvValue $rootEnvPath $name
+    if ($value) { $commonEnv[$name] = $value }
+  }
+  $selectedKeyName = @{ NVIDIA_NIM = 'NVIDIA_API_KEY'; GROQ = 'GROQ_API_KEY'; GEMINI = 'GEMINI_API_KEY' }[$commonEnv.LLM_PRIMARY_PROVIDER]
+  $selectedKey = $commonEnv[$selectedKeyName]
+  if (-not $selectedKey -or $selectedKey -match '^(?:change[ _-]*me|your[ _-]|replace[ _-]*me|placeholder(?:[ _-]|$)|example(?:[ _-]|$))') {
+    throw "Full feature mode requires a usable $selectedKeyName. No model calls were made."
+  }
   # Scheduled external calls require explicit operator opt-in. Source-rights checks remain mandatory.
   $refreshOptIn = Get-DotEnvValue $rootEnvPath 'MARKET_DATA_REFRESH_ENABLED'
   if ($refreshOptIn -and $refreshOptIn -cnotin @('true', 'false')) { throw 'MARKET_DATA_REFRESH_ENABLED must be true or false.' }
