@@ -320,6 +320,14 @@ $jwtSecret = Get-DotEnvValue $rootEnvPath 'JWT_SECRET'
 $nvidiaKey = Get-DotEnvValue $rootEnvPath 'NVIDIA_API_KEY'
 $nvidiaModel = Get-DotEnvValue $rootEnvPath 'NVIDIA_NIM_MODEL'
 $mlServiceApiKey = Get-DotEnvValue $rootEnvPath 'ML_SERVICE_API_KEY'
+# Full workspace mode also enables the existing private read-only quote path
+# when an Upstox credential is already provisioned. Explicit quote mode still
+# fails if no token exists; no public redistribution or storage is enabled.
+if ($EnableFullFeatures -and -not $EnablePrivateUpstoxQuotes) {
+  if ((Get-DotEnvValue $rootEnvPath 'UPSTOX_ANALYTICS_TOKEN') -or (Get-DotEnvValue $rootEnvPath 'UPSTOX_ACCESS_TOKEN')) {
+    $EnablePrivateUpstoxQuotes = $true
+  }
+}
 $upstoxAnalyticsToken = if ($EnablePrivateUpstoxQuotes) { Get-DotEnvValue $rootEnvPath 'UPSTOX_ANALYTICS_TOKEN' } else { $null }
 $upstoxFallbackToken = if ($EnablePrivateUpstoxQuotes) { Get-DotEnvValue $rootEnvPath 'UPSTOX_ACCESS_TOKEN' } else { $null }
 $mlServiceUrl = Get-DotEnvValue $rootEnvPath 'ML_SERVICE_URL'
