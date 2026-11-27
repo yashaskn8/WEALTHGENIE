@@ -12,7 +12,11 @@ param(
   [ValidateRange(1024, 65535)]
   [int]$BackendPort = 5001,
   [ValidateRange(1024, 65535)]
-  [int]$FrontendPort = 5174
+  [int]$FrontendPort = 5174,
+  [ValidateRange(1024, 65535)]
+  [int]$WorkerPort = 5050,
+  [ValidateRange(1024, 65535)]
+  [int]$ResearchPort = 5088
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,8 +46,8 @@ $expectedPort = 27030
 $expectedReplicaSet = 'rs0'
 $expectedEnvironmentId = 'f9cca306-e0be-4b82-95db-4c2cf0132d75'
 $redisPort = 6380
-$workerPort = 5050
-$researchPort = 5088
+$workerPort = $WorkerPort
+$researchPort = $ResearchPort
 $backendPort = $BackendPort
 $frontendPort = $FrontendPort
 # Accept only the active WealthGenie repository, never its archived predecessor.
@@ -251,21 +255,21 @@ function Start-FullFeatureService([string]$Name, [int]$ServicePort, [string]$Arg
   if (Test-Path -LiteralPath $serviceStatePath -PathType Leaf) {
     $record = Get-Content -LiteralPath $serviceStatePath -Raw | ConvertFrom-Json
   }
-  $matches = $record -and $record.repository -eq $repoRoot -and $record.head -eq $head `
+  $serviceMatches = $record -and $record.repository -eq $repoRoot -and $record.head -eq $head `
     -and $record.checkoutFingerprint -eq $checkoutFingerprint -and $record.rootEnvIdentity -eq $rootEnvIdentity `
     -and $record.port -eq $ServicePort -and $record.frontendPort -eq $frontendPort -and $record.backendPort -eq $backendPort `
     -and $record.mongoDbPath -eq $mongoDbPath -and $record.redisUrl -eq $redisUrl -and $record.processId `
     -and (Test-ProcessExecutable ([int]$record.processId) $nodeExe)
-  if ($matches) {
+  if ($serviceMatches) {
     $process = Get-Process -Id ([int]$record.processId) -ErrorAction Stop
-    $matches = $process.StartTime.ToUniversalTime().Ticks.ToString() -eq $record.startTicks
+    $serviceMatches = $process.StartTime.ToUniversalTime().Ticks.ToString() -eq $record.startTicks
   }
   if (Test-ListeningPort $ServicePort) {
     $owners = @(Get-NetTCPConnection -State Listen -LocalPort $ServicePort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
-    if (-not $matches -or $owners.Count -ne 1 -or $owners[0] -ne [int]$record.processId) {
+    if (-not $serviceMatches -or $owners.Count -ne 1 -or $owners[0] -ne [int]$record.processId) {
       throw "Full feature $Name port $ServicePort is owned by an unverified process. It was not contacted or stopped."
     }
-  } elseif (-not $matches) {
+  } elseif (-not $serviceMatches) {
     $process = Start-HiddenProcess $nodeExe $Arguments (Join-Path $repoRoot 'server') $ServiceEnv "demo-full-$Name"
     $record = [pscustomobject]@{
       repository = $repoRoot; head = $head; checkoutFingerprint = $checkoutFingerprint
@@ -310,8 +314,8 @@ function Wait-Frontend([string]$Url, [int]$TimeoutSeconds = 45) {
 if (($backendPort -eq $frontendPort) -or ($backendPort -in @($expectedPort, $redisPort)) -or ($frontendPort -in @($expectedPort, $redisPort))) {
   throw 'Backend and frontend ports must be distinct from each other and from MongoDB/Redis demo ports.'
 }
-if ($EnableFullFeatures -and ($backendPort -in @($workerPort, $researchPort) -or $frontendPort -in @($workerPort, $researchPort))) {
-  throw 'Full feature mode reserves ports 5050 and 5088 for the worker and ResearchAgent.'
+if ($EnableFullFeatures -and (@($backendPort, $frontendPort, $workerPort, $researchPort, $expectedPort, $redisPort) | Select-Object -Unique).Count -ne 6) {
+  throw 'Full feature service ports must all be distinct.'
 }
 
 if ($UseDurableMongoStorage -and -not (Test-Path -LiteralPath $cacheRoot -PathType Container)) {
@@ -773,6 +777,7 @@ if (Test-ListeningPort $backendPort) {
     -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and `
     ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and `
     ($priorProcessState.fullFeaturesEnabled -eq [bool]$EnableFullFeatures) -and `
+    (-not $EnableFullFeatures -or ($priorProcessState.workerPort -eq $workerPort -and $priorProcessState.researchPort -eq $researchPort)) -and `
     ($priorProcessState.planReviewEnabled -eq [bool]$EnablePlanReview) -and $priorProcessState.backendPid `
     -and ($backendOwners -contains [int]$priorProcessState.backendPid) `
     -and (Test-ProcessExecutable ([int]$priorProcessState.backendPid) $nodeExe)
@@ -808,13 +813,18 @@ if (($RequireRedis -or $redisAvailable) -and (($verification.redis.required -ne 
 if ($EnableFullFeatures) {
   # Only after the API process and database identity are verified.
   Start-FullFeatureService 'research' $researchPort 'agents/research/researchAgentServer.js' $researchEnv
+  $meshProbe = Start-HiddenProcess $nodeExe 'scripts/verifyResearchMeshConnection.js' (Join-Path $repoRoot 'server') $commonEnv 'demo-research-mesh-verification'
+  if (-not $meshProbe.WaitForExit(15000) -or $meshProbe.ExitCode -ne 0) {
+    throw 'ResearchMesh signed Agent Card verification failed. Check the configured public JWK, key ID and ResearchAgent log.'
+  }
   Start-FullFeatureService 'worker' $workerPort 'worker.js' $workerEnv
 }
 
 $frontendEnv = @{
-  VITE_API_URL = "http://127.0.0.1:$backendPort/api"
+  VITE_API_URL = '/api'
   VITE_DEV_API_TARGET = "http://127.0.0.1:$backendPort"
   VITE_GENIEVOICE_TASKS_ENABLED = $commonEnv.GENIEVOICE_TASKS_ENABLED
+  VITE_GENIEVOICE_RECEIPTS_ENABLED = $commonEnv.GENIEVOICE_RECEIPTS_ENABLED
   VITE_RUNWAY_ENABLED = $commonEnv.RUNWAY_ENABLED
   VITE_FINANCIAL_POSTGRES_ENABLED = $commonEnv.FINANCIAL_POSTGRES_ENABLED
   VITE_FINANCIAL_ARCHITECTURE_ENABLED = $commonEnv.FINANCIAL_ARCHITECTURE_ENABLED
@@ -842,6 +852,7 @@ if (-not (Test-ListeningPort $frontendPort)) {
     -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and `
     ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and `
     ($priorProcessState.fullFeaturesEnabled -eq [bool]$EnableFullFeatures) -and `
+    (-not $EnableFullFeatures -or ($priorProcessState.workerPort -eq $workerPort -and $priorProcessState.researchPort -eq $researchPort)) -and `
     ($priorProcessState.planReviewEnabled -eq [bool]$EnablePlanReview) -and $priorProcessState.frontendPid `
     -and ($frontendOwners -contains [int]$priorProcessState.frontendPid) `
     -and (Test-ProcessExecutable ([int]$priorProcessState.frontendPid) $nodeExe)
@@ -869,6 +880,8 @@ $processState = [pscustomobject]@{
   privateUpstoxEnabled = [bool]$EnablePrivateUpstoxQuotes
   genieVoiceEnabled = (-not [bool]$DisableGenieVoice)
   fullFeaturesEnabled = [bool]$EnableFullFeatures
+  workerPort = $workerPort
+  researchPort = $researchPort
   planReviewEnabled = [bool]$EnablePlanReview
   browserSmokeRequired = [bool]$RequireBrowser
   browserVerified = $false
