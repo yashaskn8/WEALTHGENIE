@@ -850,6 +850,12 @@ export async function getBenchmarkMarketFacts(options = {}) {
   return request('GET', '/market/benchmarks', null, options);
 }
 
+/** Explicit on-demand canonical benchmark read; no client caching or retry. */
+export async function getLiveCanonicalBenchmarkFacts(options = {}) {
+  const ids = encodeURIComponent('market:index:nifty-50,market:index:india-vix');
+  return request('GET', '/market-data/quotes?ids=' + ids, null, { ...options, retries: 0 });
+}
+
 /** Read only authorized, retained benchmark observations from MongoDB. */
 export async function getStoredBenchmarkMarketFacts(options = {}) {
   return request('GET', '/market-data/quotes/persisted', null, { retries: 0, ...options });
