@@ -11,7 +11,7 @@ const server = fs.readFileSync(path.join(root, 'server/app.js'), 'utf8');
 const productionDocs = fs.readFileSync(path.join(root, 'deploy/production/README.md'), 'utf8');
 
 test('production frontend compiles private workspaces only with explicit build-time opt-ins', () => {
-  for (const name of ['VITE_RUNWAY_ENABLED', 'VITE_COVERAGE_ENABLED']) {
+  for (const name of ['VITE_RUNWAY_ENABLED', 'VITE_COVERAGE_ENABLED', 'VITE_GENIEVOICE_TASKS_ENABLED', 'VITE_FINANCIAL_POSTGRES_ENABLED', 'VITE_FINANCIAL_ARCHITECTURE_ENABLED']) {
     assert.ok(dockerfile.includes(`ARG ${name}=false`),
       `${name} must default off in the production Docker build`);
     assert.ok(dockerfile.includes('ENV ' + name + '=${' + name + '}'),
