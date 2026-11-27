@@ -1,6 +1,7 @@
 import { sendError } from './errorHandler.js';
 import { isUpstoxPublicDistributionAllowed } from '../services/marketData/upstoxDistributionPolicy.js';
 import { isMarketDataProductionUseAllowed } from '../services/marketData/marketDataRights.js';
+import { hasCurrentSqlQuoteEntitlement, sqlQuoteEntitlementsEnabled } from '../services/marketData/sqlQuoteEntitlements.js';
 import { UPSTOX_QUOTE_RIGHTS_URL } from '../services/marketData/marketDataSourceUrls.js';
 import { isUpstoxOnlyMarketDataMode } from '../services/marketDataService.js';
 
@@ -11,6 +12,7 @@ import { isUpstoxOnlyMarketDataMode } from '../services/marketDataService.js';
 export function createUpstoxPublicDataGate({
   env = process.env,
   requiresUpstox = false,
+  allowSqlQuoteEntitlements = false,
   allowUnavailableTwoProviderMode = false,
   marketDataTestFixtureRightsCapability = null,
 } = {}) {
@@ -29,6 +31,11 @@ export function createUpstoxPublicDataGate({
         'Upstox market-data output is disabled until public distribution permission is verified.',
         'UPSTOX_PUBLIC_DISTRIBUTION_DISABLED',
       );
+    }
+    if (usesUpstox && allowSqlQuoteEntitlements && sqlQuoteEntitlementsEnabled(env)) {
+      return hasCurrentSqlQuoteEntitlement(UPSTOX_QUOTE_RIGHTS_URL, env).then(allowed => allowed
+        ? next()
+        : sendError(req, res, 503, 'Current registered quote permission is unavailable.', 'MARKET_DATA_SOURCE_RIGHTS_UNVERIFIED'));
     }
     if (usesUpstox && !isMarketDataProductionUseAllowed(
       'UPSTOX',
