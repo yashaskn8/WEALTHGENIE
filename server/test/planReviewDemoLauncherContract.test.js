@@ -143,3 +143,11 @@ test('full local mode configures the remaining real services, not mock substitut
   const frontendEnv = script.slice(script.indexOf('$frontendEnv = @{'), script.indexOf('if ($sourceSha) { $frontendEnv'));
   assert.doesNotMatch(frontendEnv, /PRIVATE_KEY|TOKEN|INTEGRITY_KEYS/);
 });
+
+test('full local profile forwards only an explicit server-side top-three advice opt-in', () => {
+  assert.match(script, /FINANCIAL_PERSONALIZED_ADVICE_ENABLED = 'false'/);
+  assert.match(script, /\$adviceOptIn = Get-DotEnvValue \$rootEnvPath 'FINANCIAL_PERSONALIZED_ADVICE_ENABLED'/);
+  assert.match(script, /if \(\$adviceOptIn -ceq 'true'\) \{ \$commonEnv\.FINANCIAL_PERSONALIZED_ADVICE_ENABLED = 'true' \}/);
+  const frontendEnv = script.slice(script.indexOf('$frontendEnv = @{'), script.indexOf('if ($sourceSha) { $frontendEnv'));
+  assert.doesNotMatch(frontendEnv, /FINANCIAL_PERSONALIZED_ADVICE_ENABLED/);
+});
