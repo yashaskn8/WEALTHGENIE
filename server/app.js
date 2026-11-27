@@ -10,7 +10,6 @@ import { enforceJsonContentType } from './middleware/contentType.js';
 import { correlationIdMiddleware } from './middleware/correlation.js';
 import { createCsrfProtection } from './middleware/csrf.js';
 import { createOperationalMiddleware } from './middleware/operations.js';
-import { createUpstoxPublicDataGate } from './middleware/upstoxPublicDataGate.js';
 import { hasUpstoxAccessToken } from './services/marketData/upstoxCredentials.js';
 import { isUpstoxOnlyMarketDataMode } from './services/marketDataService.js';
 import { authLimiter, apiLimiter } from './middleware/rateLimiter.js';
@@ -34,7 +33,7 @@ import decisionScenariosRoutes from './routes/decisionScenarios.js';
 import decisionEventsRoutes from './routes/decisionEvents.js';
 import decisionMonitorRoutes from './routes/decisionMonitor.js';
 import marketRoutes from './routes/market.js';
-import marketQuotesRoutes from './routes/marketQuotes.js';
+import { createMarketQuotesRouter } from './routes/marketQuotes.js';
 import marketDataAdminRoutes from './routes/marketDataAdmin.js';
 import taxRoutes from './routes/tax.js';
 import chatRoutes from './routes/chatRoutes.js';
@@ -182,15 +181,8 @@ export function createApp({ env = process.env, runtimeState = null, mcpRuntime =
 
   app.use('/api/auth', authLimiter);
   app.use('/api', apiLimiter);
-  // Direct quote publication keeps its existing public-distribution gate.
-  // Match the exact GET route: the /quotes prefix also contains an
-  // authenticated stored-read endpoint, which must reach auth and source-rights
-  // checks. Market summaries and admin history
-  // enforce exact source rights inside their provider facades and return
-  // explicit unavailable DTOs. This avoids masking auth with a 503, allows
-  // the UI to distinguish permission failures from transport failures, and
-  // never makes an unapproved provider call or emits an invented quote.
-  app.get('/api/market-data/quotes', createUpstoxPublicDataGate({ env, requiresUpstox: true }));
+  // The exact direct-quote route owns its rate limit and source-rights gate.
+  // Stored and private reads keep their separate authenticated boundaries.
   // Financial profile and recommendation routes must remain independently
   // usable when public Upstox distribution is unlicensed. Their own market
   // context service already rejects unqualified evidence and any market tilt.
@@ -257,7 +249,7 @@ export function createApp({ env = process.env, runtimeState = null, mcpRuntime =
     : env.COVERAGE_ENABLED !== 'false';
   if (coverageEnabled) app.use('/api/coverage', coverageRoutes);
   app.use('/api/market', marketRoutes);
-  app.use('/api/market-data', marketQuotesRoutes);
+  app.use('/api/market-data', createMarketQuotesRouter({ env }));
   app.use('/api/market-data', marketDataAdminRoutes);
   app.use('/api/tax', taxRoutes);
   app.use('/api/chat', chatRoutes);
