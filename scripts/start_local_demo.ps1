@@ -42,6 +42,8 @@ $expectedPort = 27030
 $expectedReplicaSet = 'rs0'
 $expectedEnvironmentId = 'f9cca306-e0be-4b82-95db-4c2cf0132d75'
 $redisPort = 6380
+$workerPort = 5050
+$researchPort = 5088
 $backendPort = $BackendPort
 $frontendPort = $FrontendPort
 # Accept only the active WealthGenie repository, never its archived predecessor.
@@ -241,6 +243,53 @@ function Wait-Http([string]$Url, [int]$TimeoutSeconds = 45) {
   throw "Timed out waiting for local endpoint $Url."
 }
 
+# Each auxiliary process has its own ownership record, so a failed full-profile
+# startup can be retried without adopting or killing an unrelated service.
+function Start-FullFeatureService([string]$Name, [int]$ServicePort, [string]$Arguments, [hashtable]$ServiceEnv) {
+  $serviceStatePath = Join-Path $cacheRoot "wealthgenie-full-$Name.json"
+  $record = $null
+  if (Test-Path -LiteralPath $serviceStatePath -PathType Leaf) {
+    $record = Get-Content -LiteralPath $serviceStatePath -Raw | ConvertFrom-Json
+  }
+  $matches = $record -and $record.repository -eq $repoRoot -and $record.head -eq $head `
+    -and $record.checkoutFingerprint -eq $checkoutFingerprint -and $record.rootEnvIdentity -eq $rootEnvIdentity `
+    -and $record.port -eq $ServicePort -and $record.processId `
+    -and (Test-ProcessExecutable ([int]$record.processId) $nodeExe)
+  if ($matches) {
+    $process = Get-Process -Id ([int]$record.processId) -ErrorAction Stop
+    $matches = $process.StartTime.ToUniversalTime().Ticks.ToString() -eq $record.startTicks
+  }
+  if (Test-ListeningPort $ServicePort) {
+    $owners = @(Get-NetTCPConnection -State Listen -LocalPort $ServicePort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if (-not $matches -or $owners.Count -ne 1 -or $owners[0] -ne [int]$record.processId) {
+      throw "Full feature $Name port $ServicePort is owned by an unverified process. It was not contacted or stopped."
+    }
+  } elseif (-not $matches) {
+    $process = Start-HiddenProcess $nodeExe $Arguments (Join-Path $repoRoot 'server') $ServiceEnv "demo-full-$Name"
+    $record = [pscustomobject]@{
+      repository = $repoRoot; head = $head; checkoutFingerprint = $checkoutFingerprint
+      rootEnvIdentity = $rootEnvIdentity; port = $ServicePort; processId = $process.Id
+      startTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
+    }
+    $record | ConvertTo-Json | Set-Content -LiteralPath $serviceStatePath -Encoding utf8
+  }
+  # Confirm port ownership before sending a readiness probe.
+  $deadline = (Get-Date).AddSeconds(45)
+  do {
+    $owners = @(Get-NetTCPConnection -State Listen -LocalPort $ServicePort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($owners.Count -gt 0) {
+      if ($owners.Count -ne 1 -or $owners[0] -ne [int]$record.processId) { throw "Unexpected listener on full feature port $ServicePort." }
+      break
+    }
+    if (-not (Test-ProcessExecutable ([int]$record.processId) $nodeExe)) { throw "Full feature $Name exited during startup. Inspect its local log." }
+    Start-Sleep -Milliseconds 500
+  } while ((Get-Date) -lt $deadline)
+  if ($owners.Count -eq 0) { throw "Full feature $Name did not open its local port." }
+  $ready = Wait-Http "http://127.0.0.1:$ServicePort/health/ready"
+  if ($ready.status -ne 'READY') { throw "Full feature $Name is not ready." }
+  Write-Host "Full feature service $Name: readiness endpoint passed."
+}
+
 function Wait-Frontend([string]$Url, [int]$TimeoutSeconds = 45) {
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
   while ((Get-Date) -lt $deadline) {
@@ -258,6 +307,9 @@ function Wait-Frontend([string]$Url, [int]$TimeoutSeconds = 45) {
 
 if (($backendPort -eq $frontendPort) -or ($backendPort -in @($expectedPort, $redisPort)) -or ($frontendPort -in @($expectedPort, $redisPort))) {
   throw 'Backend and frontend ports must be distinct from each other and from MongoDB/Redis demo ports.'
+}
+if ($EnableFullFeatures -and ($backendPort -in @($workerPort, $researchPort) -or $frontendPort -in @($workerPort, $researchPort))) {
+  throw 'Full feature mode reserves ports 5050 and 5088 for the worker and ResearchAgent.'
 }
 
 if ($UseDurableMongoStorage -and -not (Test-Path -LiteralPath $cacheRoot -PathType Container)) {
@@ -307,7 +359,23 @@ if ($EnableFullFeatures) {
       $pgUri.AbsolutePath -notin @('/wealthgenie_demo', '/wealthgenie-demo') -or $pgUri.Query -or $pgUri.Fragment) {
     throw 'Full feature profile requires a dedicated loopback PostgreSQL demo database (wealthgenie_demo or wealthgenie-demo), without URL query overrides.'
   }
-  foreach ($name in @('RUNWAY_EVIDENCE_ACTIVE_KID', 'RUNWAY_EVIDENCE_KEY_V2', 'FINANCIAL_POSTGRES_CA_FILE')) {
+  foreach ($name in @('GENIEPROOF_SIGNING_PRIVATE_KEY', 'GENIEPROOF_SIGNING_PUBLIC_KEY', 'GENIEPROOF_SIGNING_KEY_ID',
+      'GENIEDECISION_INTEGRITY_KEYS', 'GENIEDECISION_ACTIVE_KEY_ID',
+      'AGENT_A2A_DEV_TOKEN', 'AGENT_A2A_CARD_SIGNING_PRIVATE_KEY', 'AGENT_A2A_CARD_SIGNING_PUBLIC_JWK',
+      'RESEARCH_SEARCH_PROVIDER_URL', 'AUTHORIZATION_SIGNING_PRIVATE_KEY', 'AUTHORIZATION_SIGNING_PUBLIC_KEY', 'AUTHORIZATION_SIGNING_KEY_ID')) {
+    $value = Get-DotEnvValue $rootEnvPath $name
+    if (-not $value) { throw "Full feature profile requires $name in project-root .env. No service was started." }
+    $fullFeatureEnv[$name] = $value
+  }
+  if ($fullFeatureEnv.AGENT_A2A_DEV_TOKEN.Length -lt 32) { throw 'Full feature A2A development token must be at least 32 characters.' }
+  $searchUri = $null
+  if (-not [Uri]::TryCreate($fullFeatureEnv.RESEARCH_SEARCH_PROVIDER_URL, [UriKind]::Absolute, [ref]$searchUri) -or
+      $searchUri.Scheme -ne 'https' -or $searchUri.UserInfo -or $searchUri.Fragment) {
+    throw 'Full feature research requires a configured HTTPS search endpoint without embedded credentials.'
+  }
+  foreach ($name in @('RUNWAY_EVIDENCE_ACTIVE_KID', 'RUNWAY_EVIDENCE_KEY_V2', 'FINANCIAL_POSTGRES_CA_FILE',
+      'GENIEPROOF_VERIFY_PUBLIC_KEYS_JSON', 'GENIEPROOF_REVOKED_SIGNING_KEY_IDS_JSON', 'AGENT_A2A_CARD_SIGNING_KEY_ID',
+      'RESEARCH_SEARCH_PROVIDER_TOKEN', 'AUTHORIZATION_VERIFY_PUBLIC_KEYS_JSON')) {
     $value = Get-DotEnvValue $rootEnvPath $name
     if ($value) { $fullFeatureEnv[$name] = $value }
   }
@@ -558,6 +626,40 @@ if ($EnableFullFeatures) {
   foreach ($name in @('GENIEVOICE_RECEIPTS_ENABLED', 'RUNWAY_ENABLED', 'COVERAGE_ENABLED', 'FINANCIAL_POSTGRES_ENABLED', 'FINANCIAL_ARCHITECTURE_ENABLED', 'AGENT_STREAM_ENABLED', 'MCP_ENABLED')) {
     $commonEnv[$name] = 'true'
   }
+  foreach ($name in @('GENIEPROOF_ENABLED', 'GENIEPROOF_PROOFBREAK_WORKER_ENABLED', 'GENIEDECISION_MONITOR_ENABLED',
+      'AGENT_RESEARCH_ENABLED', 'AGENT_A2A_V1_ENABLED', 'AGENT_DEEP_RESEARCH_ENABLED', 'AGENT_ADAPTIVE_RESEARCH_ENABLED',
+      'AGENT_RESEARCH_LIVE_SEARCH_ENABLED', 'AGENT_A2A_CARD_SIGNING_ENABLED', 'AGENT_VERIFIABLE_ACTIONS_ENABLED',
+      'AGENT_WEBAUTHN_APPROVAL_ENABLED', 'AGENT_AP2_RESEARCH_ENABLED')) {
+    $commonEnv[$name] = 'true'
+  }
+  $commonEnv.AGENT_WORKER_MODE = 'external'
+  $commonEnv.AGENT_WORKER_ENABLED = 'false'
+  $commonEnv.AGENT_WORKER_HEALTH_PORT = [string]$workerPort
+  $commonEnv.AGENT_WORKER_HEALTH_HOST = '127.0.0.1'
+  $commonEnv.AGENT_IDENTITY_PROVIDER = 'development'
+  $commonEnv.AGENT_A2A_RESEARCH_URL = "http://127.0.0.1:$researchPort"
+  $commonEnv.RESEARCH_SEARCH_PROVIDER = 'configured'
+  $commonEnv.AGENT_APPROVAL_PROVIDER = 'webauthn'
+  $commonEnv.WEBAUTHN_ORIGIN = "http://localhost:$frontendPort"
+  $commonEnv.WEBAUTHN_RP_ID = 'localhost'
+  $commonEnv.CORS_ORIGINS = "http://127.0.0.1:$frontendPort,http://localhost:$frontendPort"
+  # Search credentials and card signing private key belong only to ResearchAgent.
+  $researchEnv = @{
+    NODE_ENV = 'development'; DOTENV_CONFIG_PATH = $emptyEnvPath; PORT = [string]$researchPort
+    AGENT_A2A_V1_ENABLED = 'true'; AGENT_IDENTITY_PROVIDER = 'development'
+    AGENT_A2A_PUBLIC_URL = "http://127.0.0.1:$researchPort"; AGENT_A2A_BIND_HOST = '127.0.0.1'
+    AGENT_A2A_CARD_SIGNING_ENABLED = 'true'; RESEARCH_SEARCH_PROVIDER = 'configured'
+  }
+  foreach ($name in @('AGENT_A2A_DEV_TOKEN', 'AGENT_A2A_CARD_SIGNING_PRIVATE_KEY', 'AGENT_A2A_CARD_SIGNING_KEY_ID',
+      'RESEARCH_SEARCH_PROVIDER_URL', 'RESEARCH_SEARCH_PROVIDER_TOKEN')) {
+    if ($fullFeatureEnv.ContainsKey($name)) { $researchEnv[$name] = $fullFeatureEnv[$name] }
+  }
+  $commonEnv.Remove('AGENT_A2A_CARD_SIGNING_PRIVATE_KEY')
+  $commonEnv.Remove('RESEARCH_SEARCH_PROVIDER_TOKEN')
+  $workerEnv = $commonEnv.Clone()
+  $workerEnv.AGENT_WORKER_ENABLED = 'true'
+  $workerEnv.Remove('UPSTOX_ANALYTICS_TOKEN')
+  $workerEnv.Remove('UPSTOX_ACCESS_TOKEN')
   # Existing startup/index/authorization checks remain the authority. No migration
   # or source entitlement is fabricated by this profile.
 }
@@ -575,6 +677,10 @@ if ($EnablePlanReview) {
   if (-not $readinessProcess.WaitForExit(20000) -or $readinessProcess.ExitCode -ne 0) {
     throw 'Plan Review Phase 4/5 persistence preflight failed. No migration was attempted. Back up the verified isolated demo database; apply explicit Phase 4 and Phase 5 migrations as documented in docs/operations/plan-review-recovery.md.'
   }
+}
+if ($EnableFullFeatures) {
+  Start-FullFeatureService 'research' $researchPort 'agents/research/researchAgentServer.js' $researchEnv
+  Start-FullFeatureService 'worker' $workerPort 'worker.js' $workerEnv
 }
 if (Test-ListeningPort $backendPort) {
   if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
@@ -714,7 +820,10 @@ if ($EnablePrivateUpstoxQuotes) {
 Write-Host 'GenieVoice: local preview configuration selected by the launcher; microphone and voice behavior have not been verified.'
 if ($DisableGenieVoice) { Write-Host 'GenieVoice local preview disabled by operator.' }
 else { Write-Host 'GenieVoice local preview enabled; use -DisableGenieVoice to opt out.' }
-if ($EnableFullFeatures) { Write-Host 'Full local workspace profile selected; provider data, receipts and end-to-end behavior still require independent verification.' }
+if ($EnableFullFeatures) {
+  Write-Host 'Full local workspace profile selected, including ResearchMesh and the external monitoring worker. Provider data, receipts and end-to-end behavior still require independent verification.'
+  Write-Host "For WebAuthn passkeys, open http://localhost:$frontendPort (the configured relying-party origin)."
+}
 else { Write-Host 'Persistent voice receipts and extended financial workspaces remain opt-in with -EnableFullFeatures.' }
 Write-Host 'Credentials source: project-root .env only; server/.env was not loaded. Credential values were not printed.'
 if ($serverPassword -and $serverPassword -cne $demoPassword) {
