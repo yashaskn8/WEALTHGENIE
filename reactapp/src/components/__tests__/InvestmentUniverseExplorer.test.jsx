@@ -284,6 +284,8 @@ describe('all 250 investment categories are browseable without product approval'
    fireEvent.click(screen.getByRole('button',{name:'Check tailored top 3 for Investment family 1'}));
    await waitFor(()=>expect(screen.getByText('Verified bond 1')).toBeTruthy());
    expect(screen.getAllByRole('link',{name:'Issuer evidence'})).toHaveLength(2);
+   expect(screen.getByText(/2 of 3 independently checked products/)).toBeTruthy();
+   expect(screen.getByText('A third eligible, verified product is not currently available.')).toBeTruthy();
    expect(screen.getAllByText(/Observation as-of:/)).toHaveLength(2);
    expect(screen.getAllByText(/Review expires:/)).toHaveLength(2);
    expect(screen.getAllByRole('link',{name:'Terms'})).toHaveLength(2);
@@ -292,6 +294,16 @@ describe('all 250 investment categories are browseable without product approval'
    expect(screen.getByText(/Observation ID: 2/)).toBeTruthy();
    expect(api.getQualifiedFamilyTopProducts).toHaveBeenCalledWith(
      'family_001','0123456789abcdef01234567',expect.any(Object));
+ });
+ it('distinguishes advice authorization from a missing verified product',async()=>{
+   api.getQualifiedFamilyTopProducts.mockResolvedValue({
+     status:'NO_QUALIFIED_PRODUCTS',reasonCode:'PERSONALIZED_ADVICE_AUTHORIZATION_REQUIRED',products:[],
+   });
+   render(<Explorer/>);
+   await waitFor(()=>expect(screen.getByText('Investment family 1')).toBeTruthy());
+   fireEvent.click(screen.getByRole('button',{name:'Check tailored top 3 for Investment family 1'}));
+   await waitFor(()=>expect(screen.getByText(/The comparison service is not authorized for personalized advice/)).toBeTruthy());
+   expect(screen.queryByText('Verified bond 1')).toBeNull();
  });
  // Isolate every invalid response so slow CI cannot time out the entire attack matrix.
  it.each([
