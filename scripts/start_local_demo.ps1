@@ -4,6 +4,7 @@ param(
   [switch]$RequireMlService,
   [switch]$RequireBrowser,
   [switch]$EnablePlanReview,
+  [switch]$EnableFullFeatures,
   [switch]$DisableGenieVoice,
   [switch]$EnablePrivateUpstoxQuotes,
   [switch]$UseDurableMongoStorage,
@@ -290,6 +291,27 @@ $sourceSha = if (-not $gitStatus) { $head } else { $null }
 $rootEnvPath = Join-Path $repoRoot '.env'
 $serverEnvPath = Join-Path $repoRoot 'server/.env'
 $rootEnvIdentity = Get-DotEnvFileIdentity $rootEnvPath
+# One opt-in for the implemented local workspaces; never target a production DB.
+$fullFeatureEnv = @{}
+if ($EnableFullFeatures) {
+  if ($DisableGenieVoice) { throw '-EnableFullFeatures conflicts with -DisableGenieVoice.' }
+  $EnablePlanReview = $true
+  foreach ($name in @('FINANCIAL_POSTGRES_URL', 'RUNWAY_INTEGRITY_SECRET', 'RUNWAY_EVIDENCE_KEY_V1', 'GENIEVOICE_RECEIPT_HASH_KEY')) {
+    $value = Get-DotEnvValue $rootEnvPath $name
+    if (-not $value) { throw "Full feature profile requires $name in project-root .env. No service was started." }
+    $fullFeatureEnv[$name] = $value
+  }
+  $pgUri = $null
+  if (-not [Uri]::TryCreate($fullFeatureEnv.FINANCIAL_POSTGRES_URL, [UriKind]::Absolute, [ref]$pgUri) -or
+      $pgUri.Scheme -notin @('postgres', 'postgresql') -or $pgUri.Host -notin @('127.0.0.1', 'localhost') -or
+      $pgUri.AbsolutePath -notin @('/wealthgenie_demo', '/wealthgenie-demo') -or $pgUri.Query -or $pgUri.Fragment) {
+    throw 'Full feature profile requires a dedicated loopback PostgreSQL demo database (wealthgenie_demo or wealthgenie-demo), without URL query overrides.'
+  }
+  foreach ($name in @('RUNWAY_EVIDENCE_ACTIVE_KID', 'RUNWAY_EVIDENCE_KEY_V2', 'FINANCIAL_POSTGRES_CA_FILE')) {
+    $value = Get-DotEnvValue $rootEnvPath $name
+    if ($value) { $fullFeatureEnv[$name] = $value }
+  }
+}
 $demoEmail = Get-DotEnvValue $rootEnvPath 'DEMO_EMAIL'
 $demoPassword = Get-DotEnvValue $rootEnvPath 'DEMO_PASSWORD'
 $serverEmail = Get-DotEnvValue $serverEnvPath 'DEMO_EMAIL'
@@ -501,6 +523,9 @@ $commonEnv = @{
   GENIEVOICE_TASKS_ENABLED = $(if ($DisableGenieVoice) { 'false' } else { 'true' })
   # Persistent receipts have independent storage and release requirements.
   GENIEVOICE_RECEIPTS_ENABLED = 'false'
+  RUNWAY_ENABLED = 'false'
+  FINANCIAL_POSTGRES_ENABLED = 'false'
+  FINANCIAL_ARCHITECTURE_ENABLED = 'false'
   MCP_ENABLED = 'false'
   MCP_REMOTE_ENABLED = 'false'
   MCP_LEGACY_SSE_ENABLED = 'false'
@@ -519,6 +544,14 @@ $commonEnv = @{
 if ($EnablePrivateUpstoxQuotes) {
   if ($upstoxAnalyticsToken) { $commonEnv.UPSTOX_ANALYTICS_TOKEN = $upstoxAnalyticsToken }
   elseif ($upstoxFallbackToken) { $commonEnv.UPSTOX_ACCESS_TOKEN = $upstoxFallbackToken }
+}
+if ($EnableFullFeatures) {
+  foreach ($name in $fullFeatureEnv.Keys) { $commonEnv[$name] = $fullFeatureEnv[$name] }
+  foreach ($name in @('GENIEVOICE_RECEIPTS_ENABLED', 'RUNWAY_ENABLED', 'COVERAGE_ENABLED', 'FINANCIAL_POSTGRES_ENABLED', 'FINANCIAL_ARCHITECTURE_ENABLED', 'AGENT_STREAM_ENABLED', 'MCP_ENABLED')) {
+    $commonEnv[$name] = 'true'
+  }
+  # Existing startup/index/authorization checks remain the authority. No migration
+  # or source entitlement is fabricated by this profile.
 }
 if ($nvidiaModel) { $commonEnv.NVIDIA_NIM_MODEL = $nvidiaModel }
 if ($sourceSha) { $commonEnv.APP_BUILD_SHA = $sourceSha }
@@ -544,7 +577,9 @@ if (Test-ListeningPort $backendPort) {
   $backendMatches = ($priorProcessState.repository -eq $repoRoot) -and ($priorProcessState.branch -eq 'main') `
     -and ($priorProcessState.head -eq $head) -and ($priorProcessState.checkoutFingerprint -eq $checkoutFingerprint) `
     -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and `
-    ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and $priorProcessState.backendPid `
+    ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and `
+    ($priorProcessState.fullFeaturesEnabled -eq [bool]$EnableFullFeatures) -and `
+    ($priorProcessState.planReviewEnabled -eq [bool]$EnablePlanReview) -and $priorProcessState.backendPid `
     -and ($backendOwners -contains [int]$priorProcessState.backendPid) `
     -and (Test-ProcessExecutable ([int]$priorProcessState.backendPid) $nodeExe)
   if (-not $backendMatches) {
@@ -580,6 +615,10 @@ $frontendEnv = @{
   VITE_API_URL = "http://127.0.0.1:$backendPort/api"
   VITE_DEV_API_TARGET = "http://127.0.0.1:$backendPort"
   VITE_GENIEVOICE_TASKS_ENABLED = $commonEnv.GENIEVOICE_TASKS_ENABLED
+  VITE_RUNWAY_ENABLED = $commonEnv.RUNWAY_ENABLED
+  VITE_FINANCIAL_POSTGRES_ENABLED = $commonEnv.FINANCIAL_POSTGRES_ENABLED
+  VITE_FINANCIAL_ARCHITECTURE_ENABLED = $commonEnv.FINANCIAL_ARCHITECTURE_ENABLED
+  VITE_COVERAGE_ENABLED = $(if ($EnableFullFeatures) { 'true' } else { 'false' })
   HOST = '127.0.0.1'
   PORT = [string]$frontendPort
 }
@@ -601,7 +640,9 @@ if (-not (Test-ListeningPort $frontendPort)) {
   $frontendMatches = ($priorProcessState.repository -eq $repoRoot) -and ($priorProcessState.branch -eq 'main') `
     -and ($priorProcessState.head -eq $head) -and ($priorProcessState.checkoutFingerprint -eq $checkoutFingerprint) `
     -and ($priorProcessState.rootEnvIdentity -eq $rootEnvIdentity) -and ($priorProcessState.privateUpstoxEnabled -eq [bool]$EnablePrivateUpstoxQuotes) -and `
-    ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and $priorProcessState.frontendPid `
+    ($priorProcessState.genieVoiceEnabled -eq (-not [bool]$DisableGenieVoice)) -and `
+    ($priorProcessState.fullFeaturesEnabled -eq [bool]$EnableFullFeatures) -and `
+    ($priorProcessState.planReviewEnabled -eq [bool]$EnablePlanReview) -and $priorProcessState.frontendPid `
     -and ($frontendOwners -contains [int]$priorProcessState.frontendPid) `
     -and (Test-ProcessExecutable ([int]$priorProcessState.frontendPid) $nodeExe)
   if (-not $frontendMatches) {
@@ -627,6 +668,8 @@ $processState = [pscustomobject]@{
   frontendPort = $frontendPort
   privateUpstoxEnabled = [bool]$EnablePrivateUpstoxQuotes
   genieVoiceEnabled = (-not [bool]$DisableGenieVoice)
+  fullFeaturesEnabled = [bool]$EnableFullFeatures
+  planReviewEnabled = [bool]$EnablePlanReview
   browserSmokeRequired = [bool]$RequireBrowser
   browserVerified = $false
   sourceShaPublished = [bool]$sourceSha
@@ -662,7 +705,9 @@ if ($EnablePrivateUpstoxQuotes) {
 }
 Write-Host 'GenieVoice: local preview configuration selected by the launcher; microphone and voice behavior have not been verified.'
 if ($DisableGenieVoice) { Write-Host 'GenieVoice local preview disabled by operator.' }
-else { Write-Host 'GenieVoice local preview enabled; use -DisableGenieVoice to opt out. Persistent receipts remain disabled.' }
+else { Write-Host 'GenieVoice local preview enabled; use -DisableGenieVoice to opt out.' }
+if ($EnableFullFeatures) { Write-Host 'Full local workspace profile selected; provider data, receipts and end-to-end behavior still require independent verification.' }
+else { Write-Host 'Persistent voice receipts and extended financial workspaces remain opt-in with -EnableFullFeatures.' }
 Write-Host 'Credentials source: project-root .env only; server/.env was not loaded. Credential values were not printed.'
 if ($serverPassword -and $serverPassword -cne $demoPassword) {
   Write-Host 'Environment note: root/server demo passwords differ; the verified root .env value was selected without changing either file.'
