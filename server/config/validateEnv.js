@@ -56,10 +56,15 @@ export function validateEnvironmentConfig(env = process.env) {
   }
   for (const name of [
     'UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED',
+    'MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED',
   ]) {
     if (env[name] !== undefined && !['true', 'false'].includes(env[name])) {
       errors.push(`${name} must be true or false`);
     }
+  }
+  if (env.MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED === 'true'
+    && (env.FINANCIAL_POSTGRES_ENABLED !== 'true' || env.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED !== 'true')) {
+    errors.push('SQL quote entitlements require enabled financial PostgreSQL and explicit Upstox distribution confirmation');
   }
   if (isProduction) {
     // Production external Redis must use TLS. Internal cluster or loopback
