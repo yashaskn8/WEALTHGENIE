@@ -157,3 +157,5 @@ generic 401 in both cases. Do not log or share user passwords, account emails,
 JWT tokens, database URIs, or MongoDB credentials. Check persistent storage,
 replica-set configuration and recent configuration changes before creating
 replacement accounts. Backup/restore must follow the operator's change controls.
+
+GenieVoice receipt UI also requires `--build-arg VITE_GENIEVOICE_RECEIPTS_ENABLED=true` alongside the voice task build flag and matching API settings. Receipt persistence is opt-in per task, never automatic. Validate its independent hash key and TTL/index contract before serving traffic. Only ResearchAgent receives its card-signing private key; API and worker use the pinned public JWK and dedicated client identity.
