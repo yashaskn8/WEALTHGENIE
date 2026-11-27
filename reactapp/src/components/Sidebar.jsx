@@ -22,7 +22,8 @@ import './Sidebar.css';
 import logoImg from '../assets/logo.png';
 import { NAV_PAGES } from '../utils/navigationMap';
 
-const COVERAGE_UI_ENABLED = !import.meta.env.PROD || import.meta.env.VITE_COVERAGE_ENABLED === 'true';
+const COVERAGE_UI_ENABLED = import.meta.env.VITE_COVERAGE_ENABLED === 'true'
+  || (!import.meta.env.PROD && import.meta.env.VITE_COVERAGE_ENABLED !== 'false');
 const PRIMARY_NAV_ITEMS = [
   { id: NAV_PAGES.HOME, label: 'Home', icon: LayoutDashboard, testId: 'nav-home', legacyTestIds: ['nav-dashboard'] },
   { id: NAV_PAGES.PLAN, label: 'My Plan', icon: PieChart, testId: 'nav-plan', legacyTestIds: ['nav-allocation'] },
