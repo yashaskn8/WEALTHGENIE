@@ -57,5 +57,6 @@ export function summarizeTopThreeCoverage(rows, at = new Date().toISOString(), {
     topThreeIsMaximumNotQuota: true,
     qualifiedForAnySpecificInvestor: 'NOT_ASSESSED',
     missingOrUnderfilledFamilies: deficits.filter(item => item.slotsMissing > 0),
+    familiesMissingTopThree: deficits.filter(item => item.topThreeSlotsOpen > 0),
   };
 }
