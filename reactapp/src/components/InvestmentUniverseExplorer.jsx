@@ -715,12 +715,14 @@ export default function InvestmentUniverseExplorer({
                       </dd>
                     </>}
                   </dl>
-                  <h4>Personalized product comparison</h4>
+                  <h4>Top 3 — Personalized product comparison</h4>
                   {comparison?.status === 'LOADING' && <p role="status">Revalidating your profile and product evidence...</p>}
                   {comparison?.status === 'UNAVAILABLE' && (
                     <p role="status">
-                      Two distinct, current, suitable products cannot yet be verified
-                      for this category. {comparison.reasonCode || 'INSUFFICIENT_VERIFIED_PRODUCTS'}.
+                      {comparison.reasonCode === 'PERSONALIZED_ADVICE_AUTHORIZATION_REQUIRED'
+                        ? 'The comparison service is not authorized for personalized advice. The operator must enable the backend advice setting after obtaining the applicable authorization.'
+                        : 'Two distinct, current, suitable products cannot yet be verified for this category.'}
+                      {' '}{comparison.reasonCode || 'INSUFFICIENT_VERIFIED_PRODUCTS'}.
                       No duplicate product identities, assumed rates or invented returns are shown.
                     </p>
                   )}
@@ -732,8 +734,9 @@ export default function InvestmentUniverseExplorer({
                   )}
                   {comparison?.status === 'AVAILABLE' && (
                     <>
-                      <p>{comparison.products.length} independently checked products, ordered by lower verified risk,
+                      <p>{comparison.products.length} of 3 independently checked products, ordered by lower verified risk,
                         then charges, then lock-in. This is not a return ranking or guarantee.</p>
+                      {comparison.products.length < 3 && <p role="status">A third eligible, verified product is not currently available.</p>}
                       <ol>
                         {comparison.products.map(product => (
                           <li key={product.id}>
