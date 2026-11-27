@@ -618,6 +618,7 @@ $commonEnv = @{
   ML_SERVICE_URL = $mlServiceUrl
   ML_SERVICE_API_KEY = $mlServiceApiKey
   PORT = [string]$backendPort
+  LOCAL_DEMO_BIND_LOOPBACK = 'true'
   CORS_ORIGINS = "http://127.0.0.1:$frontendPort"
   NVIDIA_API_KEY = $nvidiaKey
   LLM_PRIMARY_PROVIDER = 'NVIDIA_NIM'
