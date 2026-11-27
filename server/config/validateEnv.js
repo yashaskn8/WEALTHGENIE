@@ -232,7 +232,7 @@ export function validateEnvironmentConfig(env = process.env) {
     if (isProduction && identityProvider !== 'oidc') errors.push('Production ResearchMesh requires OIDC; unimplemented bearer/SPIFFE verification is not accepted');
     if (!isProduction && identityProvider === 'development' && !env.AGENT_A2A_DEV_TOKEN) errors.push('AGENT_A2A_DEV_TOKEN is required for development A2A ResearchMesh');
     if (isProduction && env.AGENT_A2A_CARD_SIGNING_ENABLED !== 'true') errors.push('Production ResearchMesh requires signed Agent Cards');
-    if (isProduction && env.AGENT_A2A_CARD_SIGNING_ENABLED === 'true' && !env.AGENT_A2A_CARD_SIGNING_PRIVATE_KEY) errors.push('Production signed Agent Cards require AGENT_A2A_CARD_SIGNING_PRIVATE_KEY');
+    // API and worker verify with the pinned public key; ResearchAgent validates its private key itself.
     if (isProduction) {
       if (!env.AGENT_A2A_CLIENT_TOKEN?.trim()) errors.push('AGENT_A2A_CLIENT_TOKEN is required for production ResearchMesh calls');
       if (!env.AGENT_A2A_CARD_SIGNING_PUBLIC_JWK?.trim()) errors.push('AGENT_A2A_CARD_SIGNING_PUBLIC_JWK is required to pin the production ResearchAgent card key');
