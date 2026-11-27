@@ -166,3 +166,20 @@ test('full profile activates cash alerts and real model planning without implici
   assert.match(server, /env\.NODE_ENV === 'development' && env\.LOCAL_DEMO_BIND_LOOPBACK === 'true'/);
   assert.match(server, /server\.listen\(config\.port, '127\.0\.0\.1'\)/);
 });
+
+test('licensed market settings are explicit operator inputs and API-only', () => {
+  for (const name of ['UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED',
+    'MARKET_EQUITY_HISTORY_STORE_ENABLED', 'MARKET_BENCHMARK_QUOTE_STORE_ENABLED']) {
+    assert.ok(script.includes(name + " = 'false'"));
+    assert.ok(script.includes('$workerEnv.' + name + " = 'false'"));
+    assert.ok(script.includes("'" + name + "'"));
+  }
+  assert.match(script, /\$mode = Get-DotEnvValue \$rootEnvPath 'MARKET_DATA_MODE'/);
+  assert.match(script, /\$primary = Get-DotEnvValue \$rootEnvPath 'MARKET_DATA_PRIMARY_PROVIDER'/);
+  assert.match(script, /limit='MARKET_EQUITY_HISTORY_RETENTION_DAYS'; max=365/);
+  assert.match(script, /limit='MARKET_BENCHMARK_QUOTE_RETENTION_SECONDS'; max=86400/);
+  assert.match(script, /\$retention -lt 1 -or \$retention -gt \$setting\.max/);
+  assert.match(script, /Selected Upstox market configuration requires a server-only Upstox token/);
+  const frontendEnv = script.slice(script.indexOf('$frontendEnv = @{'), script.indexOf('if ($sourceSha) { $frontendEnv'));
+  assert.doesNotMatch(frontendEnv, /UPSTOX_|MARKET_EQUITY_HISTORY_|MARKET_BENCHMARK_QUOTE_/);
+});
