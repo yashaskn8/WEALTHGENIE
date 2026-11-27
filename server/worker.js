@@ -135,7 +135,11 @@ export async function startWorker({ env = process.env } = {}) {
   if (config.agenticPlanReviewEnabled) await verifyAgentRuntimePersistence({ force: true });
   if (config.planHealth.enabled) await verifyPlanHealthPersistence({ force: true });
   const genieProofRuntime = createGenieProofRuntime({ env });
-  const proofBreakEnabled = genieProofRuntime.enabled && env.GENIEPROOF_PROOFBREAK_WORKER_ENABLED === 'true';
+  const proofBreakRequested = env.GENIEPROOF_PROOFBREAK_WORKER_ENABLED === 'true';
+  if (proofBreakRequested && !genieProofRuntime.enabled) {
+    throw new Error(`ProofBreak cannot start: ${genieProofRuntime.reasonCode || 'GENIEPROOF_RUNTIME_UNAVAILABLE'}`);
+  }
+  const proofBreakEnabled = genieProofRuntime.enabled && proofBreakRequested;
   if (proofBreakEnabled) await verifyGenieProofPersistenceIndexes({ force: true });
   await connectRedis({ url: env.REDIS_URL, password: env.REDIS_PASSWORD });
   if (config.requireRedis && !redisAvailable) throw new Error('Redis is required in this environment but is unavailable');
@@ -172,6 +176,9 @@ export async function startWorker({ env = process.env } = {}) {
   }
   healthServer = createWorkerHealthServer({
     port: config.agentPlanReview.healthPort,
+    host: env.NODE_ENV === 'development' && env.AGENT_WORKER_HEALTH_HOST === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0',
+    requireProofBreak: proofBreakEnabled,
+    requireDecisionMonitor: env.GENIEDECISION_MONITOR_ENABLED === 'true',
     stateProvider: () => ({ ...worker?.state(), planHealth: getPlanHealthSchedulerState(), proofBreak: proofBreakWorker?.state() || { running: false, ready: false, activeJobs: 0 },
       decisionMonitor: decisionMonitorWorker?.state() || { enabled: false, activeJobs: 0 } }),
     requireRedis: config.requireRedis,
