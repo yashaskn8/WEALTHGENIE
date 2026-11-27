@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getStoredBenchmarkMarketFacts, getStoredEquityHistory } from '../../services/api';
+import { getLiveCanonicalBenchmarkFacts, getStoredBenchmarkMarketFacts, getStoredEquityHistory } from '../../services/api';
 
 const panelStyle = { border: '1px solid var(--ddm-border, #64748b55)',
   borderRadius: 12, padding: 16, marginBlock: 12 };
@@ -57,6 +57,9 @@ export default function QualifiedMarketEvidencePanel() {
   const [quotes, setQuotes] = useState(null);
   const [quoteError, setQuoteError] = useState(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [liveQuotes, setLiveQuotes] = useState(null);
+  const [liveStatus, setLiveStatus] = useState('IDLE');
+  const liveController = useRef(null);
   const [query, setQuery] = useState({
     exchange: 'NSE', symbol: 'RELIANCE', isin: 'INE002A01018',
     fromDate: todayMinus(30), toDate: todayMinus(2), basis: 'RAW',
@@ -77,7 +80,39 @@ export default function QualifiedMarketEvidencePanel() {
       .finally(() => { if (!controller.signal.aborted) setQuoteLoading(false); });
     return () => controller.abort();
   }, [expanded]);
-  useEffect(() => () => historyController.current?.abort(), []);
+  useEffect(() => () => {
+    historyController.current?.abort();
+    liveController.current?.abort();
+  }, []);
+  async function loadLiveQuotes() {
+    liveController.current?.abort();
+    const controller = new AbortController();
+    liveController.current = controller;
+    setLiveQuotes(null);
+    setLiveStatus('LOADING');
+    try {
+      const result = await getLiveCanonicalBenchmarkFacts({ signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (result?.provider !== 'UPSTOX' || !['AVAILABLE', 'PARTIAL'].includes(result.status)
+          || !Array.isArray(result.facts)) {
+        setLiveStatus('UNAVAILABLE');
+        return;
+      }
+      const accepted = result.facts.filter(fact => fact?.sourceProvider === 'UPSTOX'
+        && ['market:index:nifty-50', 'market:index:india-vix'].includes(fact.canonicalProductId)
+        && fact.availabilityStatus === 'AVAILABLE' && fact.unit === 'INDEX_POINTS'
+        && typeof fact.value === 'number' && Number.isFinite(fact.value) && fact.value > 0
+        && Number.isFinite(Date.parse(fact.observedAt)) && Number.isFinite(Date.parse(fact.fetchedAt)));
+      if (new Set(accepted.map(fact => fact.canonicalProductId)).size !== accepted.length || !accepted.length) {
+        setLiveStatus('UNAVAILABLE');
+        return;
+      }
+      setLiveQuotes(accepted);
+      setLiveStatus('READY');
+    } catch {
+      if (!controller.signal.aborted) setLiveStatus('UNAVAILABLE');
+    }
+  }
   function clearHistory() {
     historyController.current?.abort();
     historyController.current = null;
@@ -88,6 +123,9 @@ export default function QualifiedMarketEvidencePanel() {
   function toggleExpanded() {
     if (expanded) {
       clearHistory();
+      liveController.current?.abort();
+      setLiveQuotes(null);
+      setLiveStatus('IDLE');
       setQuotes(null);
       setQuoteError(null);
     }
@@ -130,7 +168,7 @@ export default function QualifiedMarketEvidencePanel() {
         {expanded ? 'Hide' : 'View'} stored prices and history
       </button>
       <p style={{ fontSize: '0.82rem', opacity: 0.8 }}>
-        Authorized stored provider observations only. No invented prices or portfolio changes.
+        Authorized provider observations only. Live reads are manual and separate from retained evidence. No invented prices or portfolio changes.
       </p>
       {expanded && (
         <div id="market-evidence-content">
@@ -153,6 +191,19 @@ export default function QualifiedMarketEvidencePanel() {
               </div>
             ))}
           </div>
+          <h4>Latest provider quotes — on demand</h4>
+          <button type="button" onClick={loadLiveQuotes} disabled={liveStatus === 'LOADING'}>
+            {liveStatus === 'LOADING' ? 'Checking live quotes…' : 'Refresh licensed live quotes'}
+          </button>
+          {liveStatus === 'UNAVAILABLE' && <p role="status">Licensed live quotes are currently unavailable. Check provider access and current source permissions.</p>}
+          {liveQuotes?.map(fact => (
+            <div key={fact.canonicalProductId} style={{ ...panelStyle, marginBlock: 8 }}>
+              <strong>{fact.canonicalProductId.endsWith('india-vix') ? 'India VIX' : 'NIFTY 50'}</strong>
+              <div>{price(fact.value)} points</div>
+              <small>Upstox · Provider observed: {when(fact.observedAt)}</small>
+              <div><small>Fetched: {when(fact.fetchedAt)} · Freshness: {fact.freshness?.status || 'UNKNOWN'}</small></div>
+            </div>
+          ))}
           <h4>Stored qualified daily equity history</h4>
           <p style={{ fontSize: '0.82rem' }}>Records appear only when retained with applicable
             provider permissions. Upstox values retain their provider-native price basis.</p>
