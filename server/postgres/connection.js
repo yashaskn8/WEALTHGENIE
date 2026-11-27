@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createFinancialPostgresPoolOptions } from './poolConfig.js';
+import logger from '../utils/logger.js';
 
 let instance = null;
 let pending = null;
@@ -71,6 +72,9 @@ export async function getFinancialPostgresPool(env = process.env) {
       throw error;
     }
     const pool = new Pool(createFinancialPostgresPoolOptions(env));
+    // pg emits idle-client network errors on the pool. Without a listener,
+    // a temporary database outage can terminate the entire Express process.
+    pool.on('error', () => logger.warn('Financial PostgreSQL idle connection lost'));
     try {
       await verifyFinancialPostgresReadiness(pool);
       instance = pool;
@@ -81,6 +85,14 @@ export async function getFinancialPostgresPool(env = process.env) {
     }
   })();
   try { return await pending; } finally { pending = null; }
+}
+export async function probeFinancialPostgresConnection(env = process.env, { getPool = getFinancialPostgresPool } = {}) {
+  if (env.FINANCIAL_POSTGRES_ENABLED !== 'true') return false;
+  try {
+    const pool = await getPool(env);
+    const result = await pool?.query('SELECT 1 AS ready');
+    return result?.rows?.length === 1 && result.rows[0].ready === 1;
+  } catch { return false; }
 }
 export async function closeFinancialPostgresPool() {
   const old = instance;
