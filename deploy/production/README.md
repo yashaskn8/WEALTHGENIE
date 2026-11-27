@@ -99,6 +99,10 @@ Kubernetes ConfigMap **cannot** turn on a workspace in an already built image.
 The Dockerfile accepts explicit
 `--build-arg VITE_COVERAGE_ENABLED=true` and
 `--build-arg VITE_RUNWAY_ENABLED=true`, defaulting both to `false`.
+The same explicit build-time opt-ins are available for
+`VITE_GENIEVOICE_TASKS_ENABLED`, `VITE_FINANCIAL_POSTGRES_ENABLED`, and
+`VITE_FINANCIAL_ARCHITECTURE_ENABLED`. Pair each with its matching approved
+backend flag; no secrets belong in build arguments.
 
 Before building a production image with either flag enabled:
 
