@@ -48,6 +48,9 @@ test('missing rows and database errors fail closed', async () => {
   }), false);
 });
 test('only direct route opts into bridge and provider bypasses request cache', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes("app.use('/api/market-data', createMarketQuotesRouter({ env }))"));
+  assert.ok(!app.includes("app.get('/api/market-data/quotes', createUpstoxPublicDataGate"));
   const route = readFileSync(new URL('../routes/marketQuotes.js', import.meta.url), 'utf8');
   const provider = readFileSync(new URL('../services/marketData/UpstoxMarketDataProvider.js', import.meta.url), 'utf8');
   const facade = readFileSync(new URL('../services/marketDataService.js', import.meta.url), 'utf8');
