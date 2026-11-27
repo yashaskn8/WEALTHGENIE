@@ -29,3 +29,11 @@ test('production rollout documentation preserves release, secret and scope bound
     'GENIEVOICE_TASKS_ENABLED', 'GENIEVOICE_RECEIPTS_ENABLED',
     'operator-approved', 'Kind']) assert.ok(productionDocs.includes(phrase), phrase);
 });
+
+test('Cash Check honors an explicit frontend disable even in development', () => {
+  const sidebar = fs.readFileSync(path.join(root, 'reactapp/src/components/Sidebar.jsx'), 'utf8');
+  for (const source of [app, sidebar]) {
+    assert.match(source, /!import\.meta\.env\.PROD && import\.meta\.env\.VITE_COVERAGE_ENABLED !== 'false'/);
+  }
+  assert.match(server, /env\.COVERAGE_ENABLED !== 'false'/);
+});
