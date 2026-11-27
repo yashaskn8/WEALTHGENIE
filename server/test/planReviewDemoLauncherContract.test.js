@@ -119,3 +119,25 @@ test('full local feature profile selects private Upstox quotes only with configu
   assert.match(script, /if \(\$EnableFullFeatures -and -not \$EnablePrivateUpstoxQuotes\) \{\s*if \(\(Get-DotEnvValue \$rootEnvPath 'UPSTOX_ANALYTICS_TOKEN'\) -or \(Get-DotEnvValue \$rootEnvPath 'UPSTOX_ACCESS_TOKEN'\)\) \{\s*\$EnablePrivateUpstoxQuotes = \$true/);
   assert.match(script, /UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED = 'false'/);
 });
+
+test('full local mode configures the remaining real services, not mock substitutes', () => {
+  for (const name of ['GENIEPROOF_ENABLED','GENIEPROOF_PROOFBREAK_WORKER_ENABLED','GENIEDECISION_MONITOR_ENABLED',
+    'AGENT_A2A_V1_ENABLED','AGENT_DEEP_RESEARCH_ENABLED','AGENT_ADAPTIVE_RESEARCH_ENABLED',
+    'AGENT_RESEARCH_LIVE_SEARCH_ENABLED','AGENT_WEBAUTHN_APPROVAL_ENABLED','AGENT_VERIFIABLE_ACTIONS_ENABLED']) {
+    assert.ok(script.includes("'" + name + "'"), name);
+  }
+  assert.match(script, /\$commonEnv\.AGENT_WORKER_MODE = 'external'/);
+  assert.match(script, /\$commonEnv\.AGENT_WORKER_ENABLED = 'false'/);
+  assert.match(script, /\$workerEnv\.AGENT_WORKER_ENABLED = 'true'/);
+  assert.match(script, /\$commonEnv\.AGENT_APPROVAL_PROVIDER = 'webauthn'/);
+  assert.match(script, /\$commonEnv\.WEBAUTHN_RP_ID = 'localhost'/);
+  assert.match(script, /\$commonEnv\.RESEARCH_SEARCH_PROVIDER = 'configured'/);
+  assert.match(script, /Start-FullFeatureService 'research' \$researchPort 'agents\/research\/researchAgentServer\.js' \$researchEnv/);
+  assert.match(script, /Start-FullFeatureService 'worker' \$workerPort 'worker\.js' \$workerEnv/);
+  assert.ok(script.indexOf("Start-FullFeatureService 'worker'") > script.indexOf('Backend database identity verification failed'));
+  assert.match(script, /\$commonEnv\.Remove\('AGENT_A2A_CARD_SIGNING_PRIVATE_KEY'\)/);
+  assert.match(script, /\$commonEnv\.Remove\('RESEARCH_SEARCH_PROVIDER_TOKEN'\)/);
+  assert.match(script, /\$workerEnv\.Remove\('UPSTOX_ACCESS_TOKEN'\)/);
+  const frontendEnv = script.slice(script.indexOf('$frontendEnv = @{'), script.indexOf('if ($sourceSha) { $frontendEnv'));
+  assert.doesNotMatch(frontendEnv, /PRIVATE_KEY|TOKEN|INTEGRITY_KEYS/);
+});
