@@ -253,7 +253,8 @@ function Start-FullFeatureService([string]$Name, [int]$ServicePort, [string]$Arg
   }
   $matches = $record -and $record.repository -eq $repoRoot -and $record.head -eq $head `
     -and $record.checkoutFingerprint -eq $checkoutFingerprint -and $record.rootEnvIdentity -eq $rootEnvIdentity `
-    -and $record.port -eq $ServicePort -and $record.processId `
+    -and $record.port -eq $ServicePort -and $record.frontendPort -eq $frontendPort -and $record.backendPort -eq $backendPort `
+    -and $record.mongoDbPath -eq $mongoDbPath -and $record.redisUrl -eq $redisUrl -and $record.processId `
     -and (Test-ProcessExecutable ([int]$record.processId) $nodeExe)
   if ($matches) {
     $process = Get-Process -Id ([int]$record.processId) -ErrorAction Stop
@@ -269,6 +270,7 @@ function Start-FullFeatureService([string]$Name, [int]$ServicePort, [string]$Arg
     $record = [pscustomobject]@{
       repository = $repoRoot; head = $head; checkoutFingerprint = $checkoutFingerprint
       rootEnvIdentity = $rootEnvIdentity; port = $ServicePort; processId = $process.Id
+      frontendPort = $frontendPort; backendPort = $backendPort; mongoDbPath = $mongoDbPath; redisUrl = $redisUrl
       startTicks = $process.StartTime.ToUniversalTime().Ticks.ToString()
     }
     $record | ConvertTo-Json | Set-Content -LiteralPath $serviceStatePath -Encoding utf8
@@ -665,6 +667,7 @@ if ($EnableFullFeatures) {
 }
 if ($nvidiaModel) { $commonEnv.NVIDIA_NIM_MODEL = $nvidiaModel }
 if ($sourceSha) { $commonEnv.APP_BUILD_SHA = $sourceSha }
+if ($EnableFullFeatures -and $sourceSha) { $workerEnv.APP_BUILD_SHA = $sourceSha }
 
 if ($EnablePlanReview) {
   # Fail before API launch if the verified isolated database lacks Phase 4/5
@@ -677,10 +680,6 @@ if ($EnablePlanReview) {
   if (-not $readinessProcess.WaitForExit(20000) -or $readinessProcess.ExitCode -ne 0) {
     throw 'Plan Review Phase 4/5 persistence preflight failed. No migration was attempted. Back up the verified isolated demo database; apply explicit Phase 4 and Phase 5 migrations as documented in docs/operations/plan-review-recovery.md.'
   }
-}
-if ($EnableFullFeatures) {
-  Start-FullFeatureService 'research' $researchPort 'agents/research/researchAgentServer.js' $researchEnv
-  Start-FullFeatureService 'worker' $workerPort 'worker.js' $workerEnv
 }
 if (Test-ListeningPort $backendPort) {
   if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
@@ -723,6 +722,12 @@ if (($verification.status -ne 'DEMO_DATABASE_VERIFIED') -or ($verification.mongo
 }
 if (($RequireRedis -or $redisAvailable) -and (($verification.redis.required -ne $true) -or ($verification.redis.connected -ne $true))) {
   throw 'The running backend is not configured for the verified isolated Redis instance; use an unused backend port so it starts with the required Redis policy.'
+}
+
+if ($EnableFullFeatures) {
+  # Only after the API process and database identity are verified.
+  Start-FullFeatureService 'research' $researchPort 'agents/research/researchAgentServer.js' $researchEnv
+  Start-FullFeatureService 'worker' $workerPort 'worker.js' $workerEnv
 }
 
 $frontendEnv = @{
