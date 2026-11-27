@@ -37,7 +37,14 @@ shortest applicable retention/expiry, and preserve revocation. Do not use a
 global boolean, a stale process-wide permission cache, or a self-issued provider
 receipt as proof. Existing SQL grant registration is described in
 [document-free-provider-entitlements.md](document-free-provider-entitlements.md).
-The bridge has not been implemented by this audit.
+A bounded first bridge is now implemented for direct canonical Upstox quotes only.
+It requires `MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED=true`, enabled financial PostgreSQL,
+explicit distribution confirmation, a configured server credential and a current exact signed
+SQL grant with its matching immutable receipt. It rechecks grants before fetching and before
+publication, bypasses the provider cache and returns no-store responses. It is not yet used by
+market-context aggregation, history, scheduled ingestion, stored quotes or recommendations.
+The diagnostic still reports the static registry independently for those paths. The new code
+requires full integration and real-provider tests before deployment.
 
 ## Top 3 coverage
 
