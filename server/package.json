@@ -38,6 +38,7 @@
     "migrate:phase7-research-tasks": "node scripts/migrateResearchTaskIndexes.js",
     "migrate:genieproof-evidence": "node scripts/migrateGenieProofEvidenceRegistry.js",
     "market:doctor": "node scripts/marketIntegrationDoctor.js",
+    "market:rights:audit": "node scripts/auditMarketRuntimeEntitlements.js",
     "market:ensure-benchmark-quote-indexes": "node scripts/ensureBenchmarkQuoteIndexes.js",
     "finance:pg:migrate": "node scripts/migrateFinancialPostgres.js",
     "finance:pg:seed": "node scripts/seedFinancialUniverse.js",
