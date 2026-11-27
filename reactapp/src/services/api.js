@@ -832,6 +832,11 @@ export async function previewSovereignTask(plan, options = {}) {
   return request('POST', '/voice/task-preview', { plan }, { retries: 0, ...options });
 }
 
+/** Explicitly opted-in receipt; server stores metadata and hashes, not calculation values. */
+export async function recordSovereignTaskPreview(plan, options = {}) {
+  return request('POST', '/voice/task-preview/recorded', { plan, persistReceipt: true }, { ...options, retries: 0 });
+}
+
 export async function getPlanHealth(profileId, options = {}) {
   if (!profileId) throw new TypeError('A profile ID is required.');
   return request('GET', `/agent/plan-health?profileId=${encodeURIComponent(profileId)}`, null, options);
