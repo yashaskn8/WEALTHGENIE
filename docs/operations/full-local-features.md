@@ -1,0 +1,76 @@
+# Full local WealthGenie feature profile
+
+Use the existing isolated Windows demo launcher from a current main checkout:
+
+```powershell
+git pull --ff-only origin main
+.\scripts\start_local_demo.ps1 -EnableFullFeatures
+```
+
+This requests the implemented user-facing workspaces, voice tasks/receipts,
+Plan Review, local MCP, GenieProof/ProofBreak, GenieDecision monitoring,
+ResearchMesh (A2A, deep/adaptive research, live search) and WebAuthn
+approvals in one launch. It does not certify a production deployment.
+
+## Configure prerequisites outside Git
+
+Use the project-root untracked `.env`. The launcher stops with the name
+of the first missing required variable, not its value. Never place a real key
+in a Vite variable, Git commit, screenshot or support chat. Reuse existing
+keys for retained records; do not rotate them to fix a startup issue.
+
+| Group | Required configuration |
+| --- | --- |
+| Financial SQL | FINANCIAL_POSTGRES_URL pointing to a dedicated loopback PostgreSQL database named wealthgenie_demo or wealthgenie-demo |
+| Runway | RUNWAY_INTEGRITY_SECRET, RUNWAY_EVIDENCE_KEY_V1 |
+| Voice receipts | GENIEVOICE_RECEIPT_HASH_KEY |
+| GenieProof | GENIEPROOF_SIGNING_PRIVATE_KEY, GENIEPROOF_SIGNING_PUBLIC_KEY, GENIEPROOF_SIGNING_KEY_ID |
+| Decision monitor | GENIEDECISION_INTEGRITY_KEYS, GENIEDECISION_ACTIVE_KEY_ID |
+| ResearchMesh | AGENT_A2A_DEV_TOKEN (32+ characters), AGENT_A2A_CARD_SIGNING_PRIVATE_KEY, AGENT_A2A_CARD_SIGNING_PUBLIC_JWK, RESEARCH_SEARCH_PROVIDER_URL (approved HTTPS search adapter) |
+| WebAuthn | AUTHORIZATION_SIGNING_PRIVATE_KEY, AUTHORIZATION_SIGNING_PUBLIC_KEY, AUTHORIZATION_SIGNING_KEY_ID |
+| Private quotes (optional) | UPSTOX_ANALYTICS_TOKEN or UPSTOX_ACCESS_TOKEN |
+
+The optional RESEARCH_SEARCH_PROVIDER_TOKEN is sent only to the ResearchAgent
+process. A market quote API is not automatically compatible with the research
+search adapter. Its configured endpoint must return the existing research
+search contract, not synthetic financial evidence.
+
+Apply and verify the existing migrations only against the independently
+verified isolated demo database, after backups and operator review. The
+launcher does not create indexes, migrate financial records, or register
+provider entitlements. Relevant runbooks:
+[Plan Review](plan-review-recovery.md),
+[GenieProof](genieproof-local-activation.md),
+[Runway](../architecture/HOUSEHOLD_RUNWAY.md),
+[financial architecture](../architecture/financial-architecture-v2.md),
+[GenieDecision](../architecture/geniedecision-v3-live-production.md),
+[provider entitlements](document-free-provider-entitlements.md).
+Authorization persistence and voice receipt indexes also must pass the
+existing runtime gates.
+
+## Process layout and verification
+
+- API: 127.0.0.1:5001 by default; frontend: localhost:5174 by default.
+- ResearchAgent: loopback port 5088; local research tasks are ephemeral.
+- External agent worker: loopback health port 5050; starts ProofBreak and
+  Decision monitoring. The API does not also run an embedded agent worker.
+- WebAuthn: use the exact localhost frontend origin printed by the launcher.
+  Enroll a real passkey; no development-approval substitute is selected.
+- Decision monitoring remains per-user/per-scenario opt-in.
+- A successful health probe verifies readiness, not real research, live quotes,
+  financial accuracy, successful passkey enrollment, or production approval.
+
+Stop old launcher-owned processes gracefully before switching profiles or
+pulling another revision. Occupied unverified ports are rejected rather than
+automatically killing existing services. If the launcher exits during startup,
+inspect the named logs and stop any processes it started before retrying.
+
+## Deliberately not activated
+
+Public provider redistribution, unqualified product data, production
+GenieProof signing, real financial transactions, removed MCP SSE transport,
+live agent self-evolution, and automatic promotion remain outside this local
+profile. Your actual provider grant must be registered for the exact licensed
+operations and sources. Existing signature, authorization, provenance,
+retention and expiry checks remain intact. No source-rights evidence is
+invented by switching on a feature.
