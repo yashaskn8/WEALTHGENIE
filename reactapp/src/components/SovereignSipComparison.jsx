@@ -131,6 +131,7 @@ export default function SovereignSipComparison({ disabled=false,onClose,receipts
       }
       setResult(comparison);
       setReceipt(record?output.receipt:null);
+      if(record)setSaveReceipt(false);
       setPreviewedGoals(includeGoals);
     } catch {
       if(id===generation.current&&!controller.signal.aborted)
