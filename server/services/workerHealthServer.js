@@ -21,6 +21,9 @@ async function mongoReady() {
 
 export function createWorkerHealthServer({
   port = 5050,
+  host = '0.0.0.0',
+  requireProofBreak = false,
+  requireDecisionMonitor = false,
   stateProvider,
   requireRedis = false,
   requirePlanReviewIndexes = false,
@@ -69,6 +72,8 @@ export function createWorkerHealthServer({
       queue: mongoose.connection.readyState === 1 && (!requirePlanReviewIndexes || agentRuntimePersistenceReady),
       redis: !requireRedis || Boolean(redisAvailable && redisClient?.isReady),
       worker: Boolean(state.ready) && !state.draining,
+      proofBreak: !requireProofBreak || Boolean(state.proofBreak?.running && state.proofBreak?.ready && !state.proofBreak?.draining),
+      decisionMonitor: !requireDecisionMonitor || Boolean(state.decisionMonitor?.enabled && state.decisionMonitor?.heartbeatHealthy),
       planHealthPersistence: mongoose.connection.readyState === 1 && planHealthPersistenceReady,
       agentRuntimePersistence: !requireAgentRuntimePersistence
         || mongoose.connection.readyState === 1 && agentRuntimePersistenceReady,
@@ -81,6 +86,8 @@ export function createWorkerHealthServer({
       planReviewEnabled: requirePlanReviewIndexes,
       planHealthEnabled: requirePlanHealthPersistence,
       subsystems: {
+        proofBreak: { enabled: requireProofBreak, running: Boolean(state.proofBreak?.running), ready: checks.proofBreak },
+        decisionMonitor: { enabled: requireDecisionMonitor, running: Boolean(state.decisionMonitor?.enabled), heartbeatHealthy: Boolean(state.decisionMonitor?.heartbeatHealthy) },
         planReview: {
           enabled: requirePlanReviewIndexes,
           pollerRunning: Boolean(state.running),
@@ -113,7 +120,7 @@ export function createWorkerHealthServer({
         const onListening = () => { server.off('error', onError); resolve(server); };
         server.once('error', onError);
         server.once('listening', onListening);
-        server.listen(port, '0.0.0.0');
+        server.listen(port, host);
       });
     },
     close() {
