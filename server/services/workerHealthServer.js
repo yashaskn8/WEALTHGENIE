@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import mongoose from 'mongoose';
+import { HEARTBEAT_MAX_AGE_MS } from './genieDecision/workerHeartbeat.js';
 import { redisAvailable, redisClient } from '../config/redis.js';
 import { verifyPlanReviewPersistenceIndexes } from './planReviewPersistence.js';
 import { verifyAgentRuntimePersistence, verifyPlanHealthPersistence } from './planHealthPersistence.js';
@@ -66,6 +67,9 @@ export function createWorkerHealthServer({
         planHealthPersistenceReady = false;
       }
     }
+    const heartbeatAge = Date.now() - Date.parse(state.decisionMonitor?.lastHeartbeatAt || '');
+    const decisionHeartbeatCurrent = Boolean(state.decisionMonitor?.enabled && state.decisionMonitor?.heartbeatHealthy)
+      && Number.isFinite(heartbeatAge) && heartbeatAge >= 0 && heartbeatAge <= HEARTBEAT_MAX_AGE_MS;
     const checks = {
       mongo: await mongoReady(),
       checkpointStore: mongoose.connection.readyState === 1 && checkpointIndexesReady,
@@ -73,7 +77,7 @@ export function createWorkerHealthServer({
       redis: !requireRedis || Boolean(redisAvailable && redisClient?.isReady),
       worker: Boolean(state.ready) && !state.draining,
       proofBreak: !requireProofBreak || Boolean(state.proofBreak?.running && state.proofBreak?.ready && !state.proofBreak?.draining),
-      decisionMonitor: !requireDecisionMonitor || Boolean(state.decisionMonitor?.enabled && state.decisionMonitor?.heartbeatHealthy),
+      decisionMonitor: !requireDecisionMonitor || decisionHeartbeatCurrent,
       planHealthPersistence: mongoose.connection.readyState === 1 && planHealthPersistenceReady,
       agentRuntimePersistence: !requireAgentRuntimePersistence
         || mongoose.connection.readyState === 1 && agentRuntimePersistenceReady,
@@ -87,7 +91,7 @@ export function createWorkerHealthServer({
       planHealthEnabled: requirePlanHealthPersistence,
       subsystems: {
         proofBreak: { enabled: requireProofBreak, running: Boolean(state.proofBreak?.running), ready: checks.proofBreak },
-        decisionMonitor: { enabled: requireDecisionMonitor, running: Boolean(state.decisionMonitor?.enabled), heartbeatHealthy: Boolean(state.decisionMonitor?.heartbeatHealthy) },
+        decisionMonitor: { enabled: requireDecisionMonitor, running: Boolean(state.decisionMonitor?.enabled), heartbeatHealthy: decisionHeartbeatCurrent },
         planReview: {
           enabled: requirePlanReviewIndexes,
           pollerRunning: Boolean(state.running),
