@@ -907,6 +907,16 @@ $processState = [pscustomobject]@{
 # Record ownership before the optional browser smoke so a failed smoke can be
 # retried safely against the same launcher-owned services.
 $processState | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding utf8
+# The same-origin browser API proxy must reach a real Express response, not
+# Vite's HTML fallback. Check after recording ownership to allow safe retries.
+$proxiedApi = Wait-Http "http://127.0.0.1:$frontendPort/api/health" 10
+$directApi = Wait-Http "http://127.0.0.1:$backendPort/api/health" 10
+if ($proxiedApi.status -ne 'ok' -or $proxiedApi.service -ne $directApi.service -or
+    $directApi.status -ne 'ok' -or -not $proxiedApi.engines -or
+    [Math]::Abs([double]$proxiedApi.uptime_seconds - [double]$directApi.uptime_seconds) -gt 15) {
+  throw 'Frontend API proxy did not return the expected running API health contract.'
+}
+Write-Host 'Frontend API proxy: live Express health contract verified.'
 if ($RequireBrowser) {
   $browserSmokeScript = Join-Path $repoRoot 'scripts/demoBrowserSmoke.mjs'
   if (-not (Test-Path -LiteralPath $browserSmokeScript -PathType Leaf)) {
