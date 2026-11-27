@@ -597,6 +597,7 @@ $commonEnv = @{
   MARKET_BENCHMARK_QUOTE_STORE_ENABLED = 'false'
   MARKET_BENCHMARK_QUOTE_RETENTION_SECONDS = '0'
   MARKET_DATA_REFRESH_ENABLED = 'false'
+  COVERAGE_ENABLED = 'true'
   COVERAGE_ALERT_WORKER_ENABLED = 'false'
   AGENT_USE_MODEL_PLANNER = 'false'
   # Only the authenticated loopback read-only preview opts into Upstox.
@@ -843,7 +844,7 @@ $frontendEnv = @{
   VITE_RUNWAY_ENABLED = $commonEnv.RUNWAY_ENABLED
   VITE_FINANCIAL_POSTGRES_ENABLED = $commonEnv.FINANCIAL_POSTGRES_ENABLED
   VITE_FINANCIAL_ARCHITECTURE_ENABLED = $commonEnv.FINANCIAL_ARCHITECTURE_ENABLED
-  VITE_COVERAGE_ENABLED = $(if ($EnableFullFeatures) { 'true' } else { 'false' })
+  VITE_COVERAGE_ENABLED = $commonEnv.COVERAGE_ENABLED
   HOST = '127.0.0.1'
   PORT = [string]$frontendPort
 }
@@ -915,6 +916,12 @@ if ($proxiedApi.status -ne 'ok' -or $proxiedApi.service -ne $directApi.service -
     $directApi.status -ne 'ok' -or -not $proxiedApi.engines -or
     [Math]::Abs([double]$proxiedApi.uptime_seconds - [double]$directApi.uptime_seconds) -gt 15) {
   throw 'Frontend API proxy did not return the expected running API health contract.'
+}
+if ($sourceSha) {
+  $proxyResponse = Invoke-WebRequest -Uri "http://127.0.0.1:$frontendPort/api/health" -TimeoutSec 5 -UseBasicParsing
+  if ([string]$proxyResponse.Headers['X-WealthGenie-Build'] -ne $sourceSha) {
+    throw 'Frontend proxy is serving a different or unidentified API build.'
+  }
 }
 Write-Host 'Frontend API proxy: live Express health contract verified.'
 if ($RequireBrowser) {
