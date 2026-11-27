@@ -23,6 +23,7 @@ import UpstoxMarketDataProvider, {
   UPSTOX_QUOTE_RIGHTS_URL,
   UPSTOX_QUOTE_URL,
 } from './marketData/UpstoxMarketDataProvider.js';
+import { hasCurrentSqlQuoteEntitlement, sqlQuoteEntitlementsEnabled } from './marketData/sqlQuoteEntitlements.js';
 import { buildUpstoxQuoteRequestUrl } from './marketData/marketDataSourceUrls.js';
 import { UPSTOX_NSE_MARKET_STATUS_URL, UPSTOX_MARKET_TIMINGS_RIGHTS_URL } from './marketData/marketDataSourceUrls.js';
 import UpstoxHistoricalCandleProvider, {
@@ -712,23 +713,29 @@ export async function fetchUpstoxCanonicalQuotes(canonicalProductIds, {
   forceRefresh = false,
   env = process.env,
   now = new Date(),
-  upstoxMarketDataProvider = upstoxProvider,
+  upstoxMarketDataProvider = null,
   marketDataTestFixtureRightsCapability = null,
+  useSqlQuoteEntitlements = false,
 } = {}) {
   const identities = resolveUpstoxQuoteIdentities(canonicalProductIds);
   const quoteRequestUrl = buildUpstoxQuoteRequestUrl(identities.map(identity => identity.upstoxInstrumentKey));
-  const rightsAllowed = productionRightsAllow(
-    PROVIDERS.UPSTOX, [quoteRequestUrl], env, marketDataTestFixtureRightsCapability,
-  );
-  const snapshot = rightsAllowed
+  const sqlMode = useSqlQuoteEntitlements && sqlQuoteEntitlementsEnabled(env);
+  const rightsAllowed = sqlMode
+    ? await hasCurrentSqlQuoteEntitlement(quoteRequestUrl, env)
+    : productionRightsAllow(PROVIDERS.UPSTOX, [quoteRequestUrl], env, marketDataTestFixtureRightsCapability);
+  const quoteProvider = upstoxMarketDataProvider || (sqlMode ? new UpstoxMarketDataProvider({ env }) : upstoxProvider);
+  let snapshot = rightsAllowed
     && isUpstoxPublicDistributionAllowed(env)
-    ? await upstoxMarketDataProvider.getQuotes(
+    ? await quoteProvider.getQuotes(
       identities.map(identity => identity.upstoxInstrumentKey),
-      { forceRefresh },
+      { forceRefresh, ...(sqlMode ? { useSqlQuoteEntitlements: true } : {}) },
     )
     : !rightsAllowed
       ? unavailableMarketSnapshot(PROVIDERS.UPSTOX, UPSTOX_QUOTE_URL, { now })
       : unavailableDistributionSnapshot(PROVIDERS.UPSTOX, 'UPSTOX_PUBLIC_DISTRIBUTION_DISABLED', now);
+  if (sqlMode && rightsAllowed && !(await hasCurrentSqlQuoteEntitlement(quoteRequestUrl, env))) {
+    snapshot = unavailableMarketSnapshot(PROVIDERS.UPSTOX, UPSTOX_QUOTE_RIGHTS_URL, { now });
+  }
   const factsById = new Map((snapshot.facts || []).map(fact => [fact.canonicalProductId, fact]));
   const facts = identities.map(identity => {
     const sourceFact = factsById.get(identity.canonicalProductId) || null;
