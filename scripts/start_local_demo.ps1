@@ -599,6 +599,7 @@ $commonEnv = @{
   # Never enable public market-data redistribution or durable quote storage.
   MARKET_DATA_PRIVATE_DEMO_ENABLED = $(if ($EnablePrivateUpstoxQuotes) { 'true' } else { 'false' })
   UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED = 'false'
+  MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED = 'false'
   # Keep the isolated demo deterministic unless the operator explicitly opts
   # into durable Plan Review with previously provisioned MongoDB indexes.
   AGENTIC_PLAN_REVIEW_ENABLED = $(if ($EnablePlanReview) { 'true' } else { 'false' })
@@ -660,10 +661,13 @@ if ($EnableFullFeatures) {
   if ($refreshOptIn -ceq 'true') { $commonEnv.MARKET_DATA_REFRESH_ENABLED = 'true' }
   # Forward explicit operator configuration, not the confidential agreement.
   # Exact endpoint rights are still enforced by the market-data services.
-  foreach ($name in @('UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED', 'MARKET_EQUITY_HISTORY_STORE_ENABLED', 'MARKET_BENCHMARK_QUOTE_STORE_ENABLED')) {
+  foreach ($name in @('UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED', 'MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED', 'MARKET_EQUITY_HISTORY_STORE_ENABLED', 'MARKET_BENCHMARK_QUOTE_STORE_ENABLED')) {
     $value = Get-DotEnvValue $rootEnvPath $name
     if ($value -and $value -cnotin @('true', 'false')) { throw "$name must be true or false." }
     if ($value -ceq 'true') { $commonEnv[$name] = 'true' }
+  }
+  if ($commonEnv.MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED -eq 'true' -and $commonEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED -ne 'true') {
+    throw 'SQL quote entitlements require explicit Upstox public distribution confirmation.'
   }
   $mode = Get-DotEnvValue $rootEnvPath 'MARKET_DATA_MODE'
   if ($mode) {
@@ -731,6 +735,7 @@ if ($EnableFullFeatures) {
   $workerEnv.Remove('UPSTOX_ACCESS_TOKEN')
   $workerEnv.MARKET_DATA_REFRESH_ENABLED = 'false'
   $workerEnv.UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED = 'false'
+  $workerEnv.MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED = 'false'
   $workerEnv.MARKET_EQUITY_HISTORY_STORE_ENABLED = 'false'
   $workerEnv.MARKET_BENCHMARK_QUOTE_STORE_ENABLED = 'false'
   $workerEnv.Remove('MARKET_EQUITY_HISTORY_TARGETS')
