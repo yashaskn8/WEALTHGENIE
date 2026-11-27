@@ -198,7 +198,11 @@ export async function startServer({ env = process.env } = {}) {
       };
       server.once('error', onError);
       server.once('listening', onListening);
-      server.listen(config.port);
+      if (env.NODE_ENV === 'development' && env.LOCAL_DEMO_BIND_LOOPBACK === 'true') {
+        server.listen(config.port, '127.0.0.1');
+      } else {
+        server.listen(config.port);
+      }
     });
     startMarketDataRefreshJobs();
     startCoverageRiskWorker({ env });
