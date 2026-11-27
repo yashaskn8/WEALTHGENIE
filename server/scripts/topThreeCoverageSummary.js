@@ -12,7 +12,6 @@ export function summarizeTopThreeCoverage(rows, at = new Date().toISOString(), {
       throw new TypeError('EXPECTED_250_FAMILY_IDS_INVALID');
     }
     const actual = new Set(rows.map(row => row?.id));
-    const expected = new Set(expectedFamilyIds);
     if (rows.length !== 250 || actual.size !== 250
       || expectedFamilyIds.some(id => !actual.has(id))) {
       throw new Error('FINANCIAL_250_FAMILY_DATABASE_INVENTORY_MISMATCH');
