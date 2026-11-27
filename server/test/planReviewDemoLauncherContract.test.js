@@ -200,3 +200,12 @@ test('full profile connects same-origin frontend, configurable auxiliary ports a
   assert.match(script, /Full feature mode requires a usable \$selectedKeyName/);
   assert.match(script, /\$commonEnv\.LLM_PRIMARY_PROVIDER = \$configuredModelProvider/);
 });
+
+test('launcher pairs Cash Check flags and checks the actual browser API proxy', () => {
+  assert.match(script, /VITE_COVERAGE_ENABLED = \$commonEnv\.COVERAGE_ENABLED/);
+  assert.match(script, /Wait-Http "http:\/\/127\.0\.0\.1:\$frontendPort\/api\/health"/);
+  assert.match(script, /Wait-Http "http:\/\/127\.0\.0\.1:\$backendPort\/api\/health"/);
+  assert.match(script, /X-WealthGenie-Build/);
+  assert.match(script, /Frontend proxy is serving a different or unidentified API build/);
+  assert.ok(script.indexOf('Frontend API proxy: live Express health contract verified') < script.indexOf('& $nodeExe $browserSmokeScript $browserOrigin'));
+});
