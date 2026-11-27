@@ -142,6 +142,17 @@ jobs:
           cd server
           npm run typecheck
 
+      - name: Gate full-feature connectivity and configuration regressions
+        env:
+          JWT_SECRET: integration-contract-ci-only-secret-2026
+        run: >-
+          node --test --test-concurrency=1
+          server/test/healthVerification.test.js
+          server/test/planReviewDemoLauncherContract.test.js
+          server/test/productionFeatureFlagPackaging.test.js
+          server/test/sqlQuoteEntitlements.test.js
+          server/test/sovereignTaskReceiptStore.test.js
+
       - name: Red-team GenieDecision numeric and Mongo persistence contracts
         env:
           MONGODB_URI: mongodb://127.0.0.1:27017/wealthgenie_test?replicaSet=rs0
