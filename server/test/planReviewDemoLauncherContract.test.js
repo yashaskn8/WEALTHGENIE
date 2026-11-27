@@ -114,3 +114,8 @@ test('full local profile pairs workspace flags, limits database scope and preser
   assert.equal([...script.matchAll(/\$priorProcessState\.fullFeaturesEnabled -eq \[bool\]\$EnableFullFeatures/g)].length, 2);
   assert.equal([...script.matchAll(/\$priorProcessState\.planReviewEnabled -eq \[bool\]\$EnablePlanReview/g)].length, 2);
 });
+
+test('full local feature profile selects private Upstox quotes only with configured credentials', () => {
+  assert.match(script, /if \(\$EnableFullFeatures -and -not \$EnablePrivateUpstoxQuotes\) \{\s*if \(\(Get-DotEnvValue \$rootEnvPath 'UPSTOX_ANALYTICS_TOKEN'\) -or \(Get-DotEnvValue \$rootEnvPath 'UPSTOX_ACCESS_TOKEN'\)\) \{\s*\$EnablePrivateUpstoxQuotes = \$true/);
+  assert.match(script, /UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED = 'false'/);
+});
