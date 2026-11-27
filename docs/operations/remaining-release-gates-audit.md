@@ -97,3 +97,13 @@ entry points matter. Review Python imports and dynamically registered modules
 separately. Treat tool reports as candidates; verify deletion with lint, build,
 tests and integration CI. A full checkout and dependency install were unavailable
 in this audit. No dependency-wide cleanup or final CI pass is claimed.
+
+## Automated integration follow-up
+
+The primary CI workflow explicitly gates the new connectivity regression
+suites. Enabled PostgreSQL, private finance and voice-receipt dependencies are
+now rechecked by the live API readiness endpoint. The local launcher tests the
+actual browser API proxy and its clean-checkout build identity. These changes
+reduce configuration drift and false-ready reports; they do not establish
+permission scope, complete the historical/aggregated market entitlement bridge,
+or prove a production deployment.
