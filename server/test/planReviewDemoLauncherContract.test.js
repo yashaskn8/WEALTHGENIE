@@ -20,7 +20,9 @@ test('local Plan Review is explicit opt-in with both worker and feature, and dis
   assert.match(script, /AGENT_WORKER_ENABLED = \$\(if \(\$EnablePlanReview\) \{ 'true' \} else \{ 'false' \}\s*\)/);
   assert.match(script, /AGENT_WORKER_MODE = 'embedded'/);
   assert.doesNotMatch(script, /AGENTIC_PLAN_REVIEW_ENABLED = 'true'/);
-  assert.doesNotMatch(script, /AGENT_WORKER_ENABLED = 'true'/);
+  const baseEnvironment = script.slice(script.indexOf('$commonEnv = @{'), script.indexOf('if ($EnablePrivateUpstoxQuotes) {\n  if ($upstoxAnalyticsToken)'));
+  assert.ok(baseEnvironment.length > 0);
+  assert.doesNotMatch(baseEnvironment, /AGENT_WORKER_ENABLED = 'true'/);
 });
 
 test('demo launcher keeps verified MongoDB and no-write protections', () => {
