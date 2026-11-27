@@ -588,6 +588,8 @@ $commonEnv = @{
   DEMO_COMPLETION_IDEMPOTENCY_KEY = 'wealthgenie-local-demo-profile-v1'
   MARKET_DATA_PRIMARY_PROVIDER = 'NSE'
   MARKET_DATA_REFRESH_ENABLED = 'false'
+  COVERAGE_ALERT_WORKER_ENABLED = 'false'
+  AGENT_USE_MODEL_PLANNER = 'false'
   # Only the authenticated loopback read-only preview opts into Upstox.
   # Never enable public market-data redistribution or durable quote storage.
   MARKET_DATA_PRIVATE_DEMO_ENABLED = $(if ($EnablePrivateUpstoxQuotes) { 'true' } else { 'false' })
@@ -641,6 +643,15 @@ if ($EnableFullFeatures) {
     throw 'FINANCIAL_PERSONALIZED_ADVICE_ENABLED must be true or false.'
   }
   if ($adviceOptIn -ceq 'true') { $commonEnv.FINANCIAL_PERSONALIZED_ADVICE_ENABLED = 'true' }
+  # Core alert and planning features are local-only and retain existing persistence and model checks.
+  $commonEnv.COVERAGE_ALERT_WORKER_ENABLED = 'true'
+  $commonEnv.PLAN_HEALTH_SCHEDULER_ENABLED = 'true'
+  $commonEnv.AGENT_USE_MODEL_PLANNER = 'true'
+  $commonEnv.LLM_DEFAULT_PROVIDER = 'api'
+  # Scheduled external calls require explicit operator opt-in. Source-rights checks remain mandatory.
+  $refreshOptIn = Get-DotEnvValue $rootEnvPath 'MARKET_DATA_REFRESH_ENABLED'
+  if ($refreshOptIn -and $refreshOptIn -cnotin @('true', 'false')) { throw 'MARKET_DATA_REFRESH_ENABLED must be true or false.' }
+  if ($refreshOptIn -ceq 'true') { $commonEnv.MARKET_DATA_REFRESH_ENABLED = 'true' }
   $commonEnv.AGENT_WORKER_MODE = 'external'
   $commonEnv.AGENT_WORKER_ENABLED = 'false'
   $commonEnv.AGENT_WORKER_HEALTH_PORT = [string]$workerPort
@@ -669,10 +680,15 @@ if ($EnableFullFeatures) {
   $workerEnv.AGENT_WORKER_ENABLED = 'true'
   $workerEnv.Remove('UPSTOX_ANALYTICS_TOKEN')
   $workerEnv.Remove('UPSTOX_ACCESS_TOKEN')
+  $workerEnv.MARKET_DATA_REFRESH_ENABLED = 'false'
+  $workerEnv.COVERAGE_ALERT_WORKER_ENABLED = 'false'
   # Existing startup/index/authorization checks remain the authority. No migration
   # or source entitlement is fabricated by this profile.
 }
-if ($nvidiaModel) { $commonEnv.NVIDIA_NIM_MODEL = $nvidiaModel }
+if ($nvidiaModel) {
+  $commonEnv.NVIDIA_NIM_MODEL = $nvidiaModel
+  if ($EnableFullFeatures) { $workerEnv.NVIDIA_NIM_MODEL = $nvidiaModel }
+}
 if ($sourceSha) { $commonEnv.APP_BUILD_SHA = $sourceSha }
 if ($EnableFullFeatures -and $sourceSha) { $workerEnv.APP_BUILD_SHA = $sourceSha }
 
@@ -849,4 +865,8 @@ if ($serverPassword -and $serverPassword -cne $demoPassword) {
 if (-not $sourceSha) {
   Write-Host 'Build identity: unavailable because the worktree is dirty; no commit SHA was published as a build claim.'
 }
-Write-Host 'No registration, database migration, index creation, scheduled market refresh, or profile mutation was performed by this startup script.'
+Write-Host 'The launcher itself performed no registration, database migration, index creation or profile mutation.'
+if ($EnableFullFeatures) {
+  Write-Host 'Cash reconfirmation alerts and live model planning are configured; provider calls and actual outcomes remain unverified.'
+  Write-Host ('Scheduled market refresh configured: ' + $commonEnv.MARKET_DATA_REFRESH_ENABLED + '. Source-rights checks still apply.')
+}
