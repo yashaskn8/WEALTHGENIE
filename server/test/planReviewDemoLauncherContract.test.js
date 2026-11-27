@@ -101,3 +101,16 @@ test('local GenieVoice preview is on by default, paired across processes and ind
   assert.match(script, /genieVoiceEnabled = \(-not \[bool\]\$DisableGenieVoice\)/);
   assert.equal([...script.matchAll(/\$priorProcessState\.genieVoiceEnabled -eq \(-not \[bool\]\$DisableGenieVoice\)/g)].length, 2);
 });
+
+test('full local profile pairs workspace flags, limits database scope and preserves gate checks', () => {
+  assert.match(script, /\[switch\]\$EnableFullFeatures/);
+  assert.match(script, /\$EnablePlanReview = \$true/);
+  assert.match(script, /\$pgUri\.Host -notin @\('127\.0\.0\.1', 'localhost'\)/);
+  assert.match(script, /\$pgUri\.AbsolutePath -notin @\('\/wealthgenie_demo', '\/wealthgenie-demo'\)/);
+  for (const name of ['RUNWAY_ENABLED','FINANCIAL_POSTGRES_ENABLED','FINANCIAL_ARCHITECTURE_ENABLED']) {
+    assert.ok(script.includes('VITE_' + name + ' = $commonEnv.' + name));
+  }
+  assert.match(script, /UPSTOX_PUBLIC_MARKET_DATA_LICENSE_CONFIRMED = 'false'/);
+  assert.equal([...script.matchAll(/\$priorProcessState\.fullFeaturesEnabled -eq \[bool\]\$EnableFullFeatures/g)].length, 2);
+  assert.equal([...script.matchAll(/\$priorProcessState\.planReviewEnabled -eq \[bool\]\$EnablePlanReview/g)].length, 2);
+});
