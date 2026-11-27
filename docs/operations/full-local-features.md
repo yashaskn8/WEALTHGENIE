@@ -98,6 +98,39 @@ runtime integration; do not fabricate a grant or mark
 unknown source records approved. See [document-free provider entitlements](document-free-provider-entitlements.md).
 The confidential agreement never needs to be included in this workflow.
 
+## Integrated startup and hard-coded configuration fixes
+
+The frontend uses relative `/api` requests through Vite's configured loopback
+proxy, so authentication cookies, CSRF handling and the localhost WebAuthn
+origin remain aligned. The launcher accepts `-WorkerPort` and
+`-ResearchPort` in addition to backend/frontend ports; all local service
+ports must be distinct. The isolated MongoDB sentinel and database identity
+remain deliberate fixed safety boundaries.
+
+Set the root `LLM_PRIMARY_PROVIDER` to the intended supported provider
+(`NVIDIA_NIM`, `GROQ` or `GEMINI`). The matching server credential is
+required in full mode; model names are forwarded when provided. The default
+remains NVIDIA_NIM for the existing local profile. A configured key does not
+prove inference works. The existing model budget and fallback policies apply.
+
+The launcher verifies ResearchAgent readiness and then uses the actual client
+with its pinned public JWK to verify the signed Agent Card and interface before
+starting the external worker. Only ResearchAgent needs the card signing private
+key. No research query or paid model call is made by that verification.
+The worker readiness gate rejects an expired GenieDecision heartbeat.
+
+GenieVoice's SIP what-if comparison now offers an explicitly selected task
+receipt when both API and UI receipt flags are enabled. Receipt saving defaults
+off per task. It uses the existing recorded-preview API and retains metadata
+and hashes, not the calculation values; the existing seven-day retention applies.
+Startup rejects missing or reused receipt keys and missing indexes before
+serving requests. Invalid receipt responses never display comparison results.
+
+These are integration changes, not proof of a deployed production release.
+Historical and stored market-data entitlement integration, full product evidence,
+production GenieProof qualification, remote MCP identity and complete E2E tests
+remain separate release gates.
+
 ## Process layout and verification
 
 - API: 127.0.0.1:5001 by default; frontend: localhost:5174 by default.
