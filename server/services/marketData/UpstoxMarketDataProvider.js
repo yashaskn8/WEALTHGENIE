@@ -15,6 +15,7 @@ import { isoDateInIndia } from './indiaMarketTime.js';
 import { classifyUpstoxError, safeUpstoxError } from './upstoxErrors.js';
 import { resolveUpstoxAccessToken, upstoxCredentialCacheFingerprint } from './upstoxCredentials.js';
 import { getUpstoxWithRetry } from './upstoxRequestPolicy.js';
+import { hasCurrentSqlQuoteEntitlement, sqlQuoteEntitlementsEnabled } from './sqlQuoteEntitlements.js';
 import {
   evaluateMarketDataProductionRights,
   isMarketDataPrivateDemoUseAllowed,
@@ -138,14 +139,15 @@ export default class UpstoxMarketDataProvider extends MarketDataProvider {
     return this.accessToken.length > 0;
   }
 
-  async getQuotes(instrumentKeys, { forceRefresh = false, privateDemoCapability = null } = {}) {
+  async getQuotes(instrumentKeys, { forceRefresh = false, privateDemoCapability = null, useSqlQuoteEntitlements = false } = {}) {
     const normalizedKeys = normalizeInstrumentKeys(instrumentKeys);
     const requestUrl = buildUpstoxQuoteRequestUrl(normalizedKeys);
     const fetchedAt = this.nowIso();
-    const productionAllowed = isMarketDataProductionUseAllowed(
-      PROVIDERS.UPSTOX, requestUrl, this.env, this.marketDataTestFixtureRightsCapability,
-    );
-    const privateDemoAllowed = isMarketDataPrivateDemoUseAllowed(
+    const sqlMode = useSqlQuoteEntitlements && sqlQuoteEntitlementsEnabled(this.env);
+    const productionAllowed = sqlMode
+      ? await hasCurrentSqlQuoteEntitlement(requestUrl, this.env)
+      : isMarketDataProductionUseAllowed(PROVIDERS.UPSTOX, requestUrl, this.env, this.marketDataTestFixtureRightsCapability);
+    const privateDemoAllowed = !sqlMode && isMarketDataPrivateDemoUseAllowed(
       PROVIDERS.UPSTOX, requestUrl, this.env, privateDemoCapability,
     );
     if (!productionAllowed && !privateDemoAllowed) {
@@ -274,9 +276,15 @@ export default class UpstoxMarketDataProvider extends MarketDataProvider {
         }
       },
     };
-    const result = await (privateDemoAllowed
+    const result = await (privateDemoAllowed || sqlMode
       ? requestOptions.loader()
       : this.requestCache(requestOptions));
+    if (sqlMode && !(await hasCurrentSqlQuoteEntitlement(requestUrl, this.env))) {
+      return { schemaVersion: MARKET_DATA_SCHEMA_VERSION, provider: PROVIDERS.UPSTOX,
+        status: AVAILABILITY.UNAVAILABLE, fetchedAt: this.nowIso(), facts: [],
+        error: { code: 'MARKET_DATA_SOURCE_RIGHTS_UNVERIFIED' },
+        cache: { hit: false, backend: 'NONE', status: 'NOT_READ_SOURCE_RIGHTS_BLOCKED' } };
+    }
     // A cache hit retains the provider's source timestamps, but the age of
     // each observation belongs to this read, not the original cache fill.
     if (!Array.isArray(result?.facts)) return result;
