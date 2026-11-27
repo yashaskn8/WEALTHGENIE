@@ -13,6 +13,9 @@ import { normalizeBuildSha } from '../../shared/buildIdentity.js';
 import { REDIS_PROBE_TIMEOUT_MS } from '../../shared/demoPreflightContracts.js';
 import { loadBuildProvenance } from '../services/buildProvenance.js';
 import { verifyRunwayOperationalReadiness } from '../services/runwayOperationalReadiness.js';
+import { verifySovereignReceiptReadiness } from '../services/sovereignTaskReceiptStore.js';
+import { verifyFinancialPrivateIndexes } from '../services/financialPrivateIndexReadiness.js';
+import { probeFinancialPostgresConnection } from '../postgres/connection.js';
 import { hasUpstoxAccessToken } from '../services/marketData/upstoxCredentials.js';
 import { isUpstoxOnlyMarketDataMode } from '../services/marketDataService.js';
 import {
@@ -38,6 +41,13 @@ export function createHealthRouter({
   requireAgentRuntimePersistence = false,
   requireMcp = false,
   requireRunway = false,
+  requireFinancialPostgres = false,
+  requireFinancialPrivate = false,
+  requireVoiceReceipts = false,
+  featureEnv = process.env,
+  verifyPostgres = probeFinancialPostgresConnection,
+  verifyPrivateFinance = verifyFinancialPrivateIndexes,
+  verifyVoiceReceipts = verifySovereignReceiptReadiness,
   runwayEnv = process.env,
   verifyRunway = verifyRunwayOperationalReadiness,
   mcpRuntime = null,
@@ -66,6 +76,17 @@ export function createHealthRouter({
   getMongoPort = () => mongoose.connection.port || null,
 } = {}) {
   const router = Router();
+  // Share an in-flight probe across concurrent readiness requests. Never cache
+  // successful results after completion; a later request must observe recovery
+  // or loss of connectivity. A timed-out operation remains fenced until settled.
+  const activeProbes = new Map();
+  function probe(name, run) {
+    if (!activeProbes.has(name)) {
+      const pending = Promise.resolve().then(run).finally(() => activeProbes.delete(name));
+      activeProbes.set(name, pending);
+    }
+    return withTimeout(activeProbes.get(name), timeoutMs, name).then(() => true, () => false);
+  }
 
 /**
  * GET /health/deep
@@ -212,6 +233,16 @@ export function createHealthRouter({
         reasons.push('Enabled Household Runway signing key or persistence indexes are not ready');
       }
     }
+    const featureChecks = await Promise.all([
+      requireFinancialPostgres ? probe('Financial PostgreSQL', async () => {
+        if (await verifyPostgres(featureEnv) !== true) throw new Error('POSTGRES_NOT_READY');
+      }) : true,
+      requireFinancialPrivate && mongoConnected ? probe('Private finance indexes', verifyPrivateFinance) : !requireFinancialPrivate,
+      requireVoiceReceipts && mongoConnected ? probe('Voice receipt storage', () => verifyVoiceReceipts(featureEnv)) : !requireVoiceReceipts,
+    ]);
+    if (!featureChecks[0]) reasons.push('Enabled financial PostgreSQL is not reachable');
+    if (!featureChecks[1]) reasons.push('Enabled private financial persistence is not ready');
+    if (!featureChecks[2]) reasons.push('Enabled GenieVoice receipt persistence is not ready');
     if (requireMcp) {
       let capacityReady = false;
       try { capacityReady = await withTimeout(mcpCapacity?.probe?.() || Promise.resolve(false), timeoutMs, 'MCP capacity probe'); } catch { capacityReady = false; }
