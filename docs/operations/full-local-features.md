@@ -90,8 +90,11 @@ Run the read-only `npm run market:doctor --prefix server` with the same server
 environment to see exact source-rights blockers. The current market-data
 runtime reads the static source register, whereas the financial product SQL
 pipeline reads registered signed grants. Registering a SQL entitlement alone
-does not upgrade the separate static market-data register. A verified runtime
-source-rights integration is still required; do not fabricate a grant or mark
+does not upgrade the separate static market-data register. For direct canonical quotes only,
+`MARKET_DATA_SQL_QUOTE_ENTITLEMENTS_ENABLED=true` opts into the new SQL bridge.
+It requires the explicit distribution confirmation, enabled financial PostgreSQL and the
+current exact signed grant. Historical, stored and aggregated paths still require their own
+runtime integration; do not fabricate a grant or mark
 unknown source records approved. See [document-free provider entitlements](document-free-provider-entitlements.md).
 The confidential agreement never needs to be included in this workflow.
 
