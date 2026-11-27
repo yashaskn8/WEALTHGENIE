@@ -92,3 +92,12 @@ test('local expo launcher enables private Upstox only via an explicit guarded sw
   assert.match(serverEnv, /\$commonEnv\.UPSTOX_ANALYTICS_TOKEN = \$upstoxAnalyticsToken/);
   assert.doesNotMatch(frontendEnv, /UPSTOX_.*TOKEN|MARKET_DATA_PRIVATE_DEMO_ENABLED/);
 });
+
+test('local GenieVoice preview is on by default, paired across processes and independently reversible', () => {
+  assert.match(script, /\[switch\]\$DisableGenieVoice/);
+  assert.match(script, /GENIEVOICE_TASKS_ENABLED = \$\(if \(\$DisableGenieVoice\) \{ 'false' \} else \{ 'true' \}\)/);
+  assert.match(script, /VITE_GENIEVOICE_TASKS_ENABLED = \$commonEnv\.GENIEVOICE_TASKS_ENABLED/);
+  assert.match(script, /GENIEVOICE_RECEIPTS_ENABLED = 'false'/);
+  assert.match(script, /genieVoiceEnabled = \(-not \[bool\]\$DisableGenieVoice\)/);
+  assert.equal([...script.matchAll(/\$priorProcessState\.genieVoiceEnabled -eq \(-not \[bool\]\$DisableGenieVoice\)/g)].length, 2);
+});
