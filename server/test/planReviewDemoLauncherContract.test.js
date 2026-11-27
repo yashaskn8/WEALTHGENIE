@@ -151,3 +151,18 @@ test('full local profile forwards only an explicit server-side top-three advice 
   const frontendEnv = script.slice(script.indexOf('$frontendEnv = @{'), script.indexOf('if ($sourceSha) { $frontendEnv'));
   assert.doesNotMatch(frontendEnv, /FINANCIAL_PERSONALIZED_ADVICE_ENABLED/);
 });
+
+test('full profile activates cash alerts and real model planning without implicit market refresh', () => {
+  assert.match(script, /\$commonEnv\.COVERAGE_ALERT_WORKER_ENABLED = 'true'/);
+  assert.match(script, /\$commonEnv\.PLAN_HEALTH_SCHEDULER_ENABLED = 'true'/);
+  assert.match(script, /\$commonEnv\.AGENT_USE_MODEL_PLANNER = 'true'/);
+  assert.match(script, /\$commonEnv\.LLM_DEFAULT_PROVIDER = 'api'/);
+  assert.match(script, /MARKET_DATA_REFRESH_ENABLED = 'false'/);
+  assert.match(script, /if \(\$refreshOptIn -ceq 'true'\) \{ \$commonEnv\.MARKET_DATA_REFRESH_ENABLED = 'true' \}/);
+  assert.match(script, /\$workerEnv\.MARKET_DATA_REFRESH_ENABLED = 'false'/);
+  assert.match(script, /\$workerEnv\.COVERAGE_ALERT_WORKER_ENABLED = 'false'/);
+  assert.match(script, /LOCAL_DEMO_BIND_LOOPBACK = 'true'/);
+  const server = fs.readFileSync(path.resolve(testDir, '../server.js'), 'utf8');
+  assert.match(server, /env\.NODE_ENV === 'development' && env\.LOCAL_DEMO_BIND_LOOPBACK === 'true'/);
+  assert.match(server, /server\.listen\(config\.port, '127\.0\.0\.1'\)/);
+});
