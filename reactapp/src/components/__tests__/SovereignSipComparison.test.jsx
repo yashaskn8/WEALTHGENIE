@@ -103,6 +103,32 @@ describe('Sovereign SIP comparison',()=>{
     expect(screen.getByText(/proposed, not opened/)).toBeInTheDocument();
     expect(screen.getByText(/₹9,50,000/)).toBeInTheDocument();
   });
+  it('saves only an explicitly selected receipt and still verifies the unsaved calculation',async()=>{
+    const call=vi.spyOn(api,'recordSovereignTaskPreview').mockResolvedValue({
+      outcome:'COMPLETED',receipt:{version:'sovereign-task-receipt-v1',status:'SUCCEEDED',
+        id:'a'.repeat(64),financialDataStored:false,financialStateModified:false,navigationApplied:false},
+      preview:{version:'sovereign-task-preview-v1',classification:'READ_ONLY_USER_REVIEWED_PREVIEW',
+        persisted:false,navigationApplied:false,financialStateModified:false,
+        steps:[{id:'compare',kind:'FINANCIAL_COMPARISON',status:'VERIFIED',comparison:verifiedResponse()}]}
+    });
+    render(<SovereignSipComparison receiptsEnabled/>);fill();
+    const consent=screen.getByRole('checkbox',{name:/Save a task receipt/});
+    expect(consent).not.toBeChecked();
+    expect(call).not.toHaveBeenCalled();
+    fireEvent.click(consent);
+    await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Run SIP comparison'}));});
+    expect(call).toHaveBeenCalledWith(expect.objectContaining({steps:[expect.objectContaining({id:'compare'})]}),expect.objectContaining({signal:expect.anything()}));
+    expect(screen.getByText(/Task receipt saved/)).toBeInTheDocument();
+    expect(consent).not.toBeChecked();
+  });
+  it('does not publish a comparison for an unverified recorded response',async()=>{
+    vi.spyOn(api,'recordSovereignTaskPreview').mockResolvedValue({outcome:'ALREADY_COMPLETED',preview:null});
+    render(<SovereignSipComparison receiptsEnabled/>);fill();
+    fireEvent.click(screen.getByRole('checkbox',{name:/Save a task receipt/}));
+    await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Run SIP comparison'}));});
+    expect(screen.getByRole('alert')).toHaveTextContent(/receipt outcome could not be verified/);
+    expect(screen.queryByText(/Task receipt saved/)).not.toBeInTheDocument();
+  });
   it('refuses a forged multi-step preview or a claimed applied navigation',async()=>{
     vi.spyOn(api,'previewSovereignTask').mockResolvedValue({
       version:'sovereign-task-preview-v1',classification:'READ_ONLY_USER_REVIEWED_PREVIEW',
