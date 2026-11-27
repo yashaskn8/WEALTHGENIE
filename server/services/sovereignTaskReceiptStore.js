@@ -26,6 +26,14 @@ const ready=async()=>{
   if(!hasSovereignReceiptTtlIndex(await SovereignTaskReceipt.collection.indexes()))
     throw storeUnavailable();
 };
+export async function verifySovereignReceiptReadiness(env=process.env) {
+  if(env.GENIEVOICE_RECEIPTS_ENABLED!=='true')return;
+  if(env.GENIEVOICE_TASKS_ENABLED!=='true')throw new Error('GenieVoice receipts require enabled voice tasks.');
+  const secret=env.GENIEVOICE_RECEIPT_HASH_KEY;
+  if(typeof secret!=='string'||Buffer.byteLength(secret,'utf8')<32||secret===env.JWT_SECRET)
+    throw new Error('GenieVoice receipts require an independent server hash key.');
+  await ready();
+}
 const publicReceipt=record=>({
   version:SOVEREIGN_RECEIPT_VERSION,
   id:String(record._id),
