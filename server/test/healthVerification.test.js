@@ -369,3 +369,42 @@ test('readiness fails closed when financial or market-data persistence indexes a
     });
   }
 });
+
+test('enabled financial and receipt dependencies lose and regain readiness without restarting', async () => {
+  let postgres = true;
+  let receipts = true;
+  let privateFinance = true;
+  const router = createHealthRouter({
+    timeoutMs: 100,
+    requireFinancialPostgres: true, requireFinancialPrivate: true, requireVoiceReceipts: true,
+    verifyPostgres: async () => postgres,
+    verifyPrivateFinance: async () => { if (!privateFinance) throw new Error('private DSN'); },
+    verifyVoiceReceipts: async () => { if (!receipts) throw new Error('private key'); },
+    isMongoConnected: () => true,
+    verifyMongoTransaction: async () => true,
+    verifyFinancialIndexes: async () => {},
+    verifyMarketDataIndexes: async () => {},
+  });
+  assert.equal((await invokeHealthRoute(router, '/ready')).statusCode, 200);
+  postgres = false; receipts = false; privateFinance = false;
+  const failed = await invokeHealthRoute(router, '/ready');
+  assert.equal(failed.statusCode, 503);
+  assert.ok(failed.body.reasons.includes('Enabled financial PostgreSQL is not reachable'));
+  assert.ok(failed.body.reasons.includes('Enabled private financial persistence is not ready'));
+  assert.ok(failed.body.reasons.includes('Enabled GenieVoice receipt persistence is not ready'));
+  assert.doesNotMatch(JSON.stringify(failed.body), /private DSN|private key/);
+  postgres = true; receipts = true; privateFinance = true;
+  assert.equal((await invokeHealthRoute(router, '/ready')).statusCode, 200);
+});
+
+test('disabled optional feature probes are never invoked', async () => {
+  let calls = 0;
+  const unexpected = async () => { calls++; throw new Error('unexpected'); };
+  const router = createHealthRouter({
+    verifyPostgres: unexpected, verifyPrivateFinance: unexpected, verifyVoiceReceipts: unexpected,
+    isMongoConnected: () => true, verifyMongoTransaction: async () => true,
+    verifyFinancialIndexes: async () => {}, verifyMarketDataIndexes: async () => {},
+  });
+  assert.equal((await invokeHealthRoute(router, '/ready')).statusCode, 200);
+  assert.equal(calls, 0);
+});
