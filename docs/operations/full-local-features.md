@@ -22,6 +22,7 @@ keys for retained records; do not rotate them to fix a startup issue.
 | Group | Required configuration |
 | --- | --- |
 | Financial SQL | FINANCIAL_POSTGRES_URL pointing to a dedicated loopback PostgreSQL database named wealthgenie_demo or wealthgenie-demo |
+| Top 3 personalized product comparison | FINANCIAL_PERSONALIZED_ADVICE_ENABLED=true only after applicable advice authorization; independent of market-data permission |
 | Runway | RUNWAY_INTEGRITY_SECRET, RUNWAY_EVIDENCE_KEY_V1 |
 | Voice receipts | GENIEVOICE_RECEIPT_HASH_KEY |
 | GenieProof | GENIEPROOF_SIGNING_PRIVATE_KEY, GENIEPROOF_SIGNING_PUBLIC_KEY, GENIEPROOF_SIGNING_KEY_ID |
@@ -47,6 +48,18 @@ provider entitlements. Relevant runbooks:
 [provider entitlements](document-free-provider-entitlements.md).
 Authorization persistence and voice receipt indexes also must pass the
 existing runtime gates.
+
+## Top 3 product coverage
+
+The full profile already sets the PostgreSQL and financial architecture flags on
+both frontend and backend. It now also forwards the separately authorized
+FINANCIAL_PERSONALIZED_ADVICE_ENABLED setting from the root environment.
+Use Where to Invest → Explore all 250 investment options → Check tailored top 3.
+The product comparison returns two or three verified, distinct, suitable products,
+not arbitrary issuer examples. Run the existing read-only `npm run finance:top3:audit --prefix server`
+against the configured database to measure coverage; 250 categories do not imply
+750 verified products. Source rights, product identity, current observations,
+profile eligibility and advice authorization remain independently enforced.
 
 ## Process layout and verification
 
