@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHealthRouter } from '../routes/health.js';
+import { probeFinancialPostgresConnection } from '../postgres/connection.js';
 import { createBuildProvenance, loadBuildProvenance, serializeBuildProvenance } from '../services/buildProvenance.js';
 import { assertFetchResponseMatchesOpenApi } from './helpers/openapiRuntimeContract.js';
 
@@ -407,4 +408,30 @@ test('disabled optional feature probes are never invoked', async () => {
   });
   assert.equal((await invokeHealthRoute(router, '/ready')).statusCode, 200);
   assert.equal(calls, 0);
+});
+
+
+test('PostgreSQL readiness performs a current query, not a cached pool-presence check', async () => {
+  const env = { FINANCIAL_POSTGRES_ENABLED: 'true' };
+  let reachable = true;
+  let queries = 0;
+  const getPool = async () => ({ query: async sql => {
+    assert.equal(sql, 'SELECT 1 AS ready');
+    queries++;
+    if (!reachable) throw new Error('private connection details');
+    return { rows: [{ ready: 1 }] };
+  } });
+  assert.equal(await probeFinancialPostgresConnection(env, { getPool }), true);
+  reachable = false;
+  assert.equal(await probeFinancialPostgresConnection(env, { getPool }), false);
+  reachable = true;
+  assert.equal(await probeFinancialPostgresConnection(env, { getPool }), true);
+  assert.equal(queries, 3);
+  assert.equal(await probeFinancialPostgresConnection(env, { getPool: async () => null }), false);
+  assert.equal(await probeFinancialPostgresConnection(env, {
+    getPool: async () => ({ query: async () => ({ rows: [{ ready: '1' }] }) }),
+  }), false);
+  assert.equal(await probeFinancialPostgresConnection({}, {
+    getPool: async () => { assert.fail('disabled database must not be contacted'); },
+  }), false);
 });
