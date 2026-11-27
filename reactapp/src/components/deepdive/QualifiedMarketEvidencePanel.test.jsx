@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getStoredBenchmarkMarketFacts, getStoredEquityHistory } from '../../services/api';
+import { getLiveCanonicalBenchmarkFacts, getStoredBenchmarkMarketFacts, getStoredEquityHistory } from '../../services/api';
 import QualifiedMarketEvidencePanel from './QualifiedMarketEvidencePanel';
 
 vi.mock('../../services/api', () => ({
   getStoredBenchmarkMarketFacts: vi.fn(),
+  getLiveCanonicalBenchmarkFacts: vi.fn(),
   getStoredEquityHistory: vi.fn(),
 }));
 
@@ -18,6 +19,22 @@ describe('QualifiedMarketEvidencePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getStoredBenchmarkMarketFacts.mockResolvedValue({ status: 'UNAVAILABLE', facts: [] });
+  });
+
+  it('requests live quotes only on demand and clears prior values when access fails', async () => {
+    getLiveCanonicalBenchmarkFacts.mockResolvedValueOnce({ provider: 'UPSTOX', status: 'AVAILABLE', facts: [{
+      canonicalProductId: 'market:index:nifty-50', sourceProvider: 'UPSTOX', unit: 'INDEX_POINTS',
+      availabilityStatus: 'AVAILABLE', value: 24123.45, observedAt: '2026-10-19T08:45:00.000Z',
+      fetchedAt: '2026-10-19T08:50:00.000Z', freshness: { status: 'STALE' },
+    }] }).mockRejectedValueOnce(new Error('rights unavailable'));
+    render(<QualifiedMarketEvidencePanel />);
+    fireEvent.click(screen.getByRole('button', { name: /View stored prices/ }));
+    expect(getLiveCanonicalBenchmarkFacts).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh licensed live quotes' }));
+    expect(await screen.findByText('24,123.45 points')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh licensed live quotes' }));
+    expect(screen.queryByText('24,123.45 points')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Licensed live quotes are currently unavailable/)).toBeInTheDocument();
   });
 
   it('removes prior quote values while refreshing and after a failed read', async () => {
